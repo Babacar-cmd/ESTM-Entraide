@@ -1,0 +1,8 @@
+{
+  "name": "ESTM Entraide",
+  "description": "Plateforme PWA d'entraide, salons, groupes de travail, guichet, journal et vote numérique de l'ESTM Dakar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

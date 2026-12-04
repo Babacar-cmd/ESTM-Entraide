@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+dev-dist/
+data/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+public/assets/aistudio/fichier_*
+public/assets/aistudio/mail_lib*
+public/assets/aistudio/.user_*
+public/assets/aistudio/image_*

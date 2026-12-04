@@ -1,0 +1,547 @@
+import React from 'react';
+import {
+  ArrowLeft,
+  Award,
+  Bell,
+  Bot,
+  Building2,
+  Calendar,
+  CheckSquare,
+  ClipboardList,
+  FolderOpen,
+  GraduationCap,
+  HelpCircle,
+  Home,
+  Lightbulb,
+  Menu,
+  MessageSquare,
+  Moon,
+  Newspaper,
+  Settings,
+  ShoppingBag,
+  Sun,
+  User as UserIcon,
+  Users,
+  Vote,
+  X,
+} from 'lucide-react';
+import type { GuichetPrefill, ThemeMode, ToastState } from '../controllers/useAppController';
+import {
+  getActiveSpaceLabel,
+  getPrimaryNavDescriptors,
+  getSecondaryNavDescriptors,
+  type NavIconKey,
+} from '../models/navigationModel';
+import type { AppBootstrap, PageId, User } from '../models/types';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { Avatar } from './components/UiPrimitives';
+import { AdminPage, AnneePage } from './pages/AdminAndAnneePages';
+import { AgendaPage, AssistantPage, SondagePage, TeamPage } from './pages/AgendaTeamAssistantSondagePages';
+import { BoutiquePage, FiguresPage, JournalPage } from './pages/BoutiqueAndJournalAndFiguresPages';
+import { GroupsPage } from './pages/GroupsPage';
+import { GuichetPage, SuggestionsPage } from './pages/GuichetAndSuggestionsPages';
+import { HelpPage } from './pages/HelpAndPostPage';
+import { HomePage } from './pages/HomePage';
+import { MembersPage, NotificationsPage, ProfilePage } from './pages/MembersNotifsProfilePages';
+import { ResourcesPage, RoomsPage } from './pages/RoomsAndResourcesPage';
+import { VotePage } from './pages/VotePage';
+
+function NavIcon({ iconKey }: { iconKey: NavIconKey }) {
+  switch (iconKey) {
+    case 'home':
+      return <Home className="h-4 w-4" />;
+    case 'guichet':
+      return <Building2 className="h-4 w-4" />;
+    case 'journal':
+      return <Newspaper className="h-4 w-4" />;
+    case 'vote':
+      return <Vote className="h-4 w-4" />;
+    case 'team':
+      return <CheckSquare className="h-4 w-4" />;
+    case 'help':
+      return <HelpCircle className="h-4 w-4" />;
+    case 'rooms':
+      return <MessageSquare className="h-4 w-4" />;
+    case 'groups':
+      return <Users className="h-4 w-4" />;
+    case 'resources':
+      return <FolderOpen className="h-4 w-4" />;
+    case 'agenda':
+      return <Calendar className="h-4 w-4" />;
+    case 'figures':
+      return <Award className="h-4 w-4" />;
+    case 'boutique':
+      return <ShoppingBag className="h-4 w-4" />;
+    case 'members':
+      return <Users className="h-4 w-4" />;
+    case 'assistant':
+      return <Bot className="h-4 w-4" />;
+    case 'suggestions':
+      return <Lightbulb className="h-4 w-4" />;
+    case 'sondage':
+      return <ClipboardList className="h-4 w-4" />;
+    case 'admin':
+      return <Settings className="h-4 w-4" />;
+    case 'annee':
+      return <GraduationCap className="h-4 w-4" />;
+    case 'profile':
+      return <UserIcon className="h-4 w-4" />;
+  }
+}
+
+export function ToastBanner({ toast }: { toast: ToastState }) {
+  return (
+    <div
+      role="status"
+      className={`fixed bottom-20 lg:bottom-6 right-4 z-50 rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-xl ${
+        toast.type === 'err' ? 'bg-[var(--bad)]' : 'bg-[var(--ok)]'
+      }`}
+    >
+      {toast.msg}
+    </div>
+  );
+}
+
+export function AppLayout({
+  bootstrap,
+  user,
+  theme,
+  onSetTheme,
+  onToggleTheme,
+  page,
+  selectedPostId,
+  onSelectPost,
+  selectedGroupId,
+  onSelectGroup,
+  selectedThreadId,
+  selectedShopItemId,
+  adminTab,
+  roomScope,
+  guichetPrefill,
+  onClearGuichetPrefill,
+  moreOpen,
+  onSetMoreOpen,
+  toast,
+  onToast,
+  onRefreshBootstrap,
+  onNavigate,
+  onNavigateUrl,
+  onGoBack,
+  onOpenPost,
+  onOpenRoom,
+  onOpenGroup,
+  onHandoffGuichet,
+  onSwitchSpace,
+  onLogout,
+}: {
+  bootstrap: AppBootstrap;
+  user: User;
+  theme: ThemeMode;
+  onSetTheme: (theme: ThemeMode) => void;
+  onToggleTheme: () => void;
+  page: PageId;
+  selectedPostId: number | null;
+  onSelectPost: (postId: number | null) => void;
+  selectedGroupId: number | null;
+  onSelectGroup: (groupId: number | null) => void;
+  selectedThreadId: number | null;
+  selectedShopItemId: number | null;
+  adminTab: string | null;
+  roomScope: string | undefined;
+  guichetPrefill: GuichetPrefill | null;
+  onClearGuichetPrefill: () => void;
+  moreOpen: boolean;
+  onSetMoreOpen: (open: boolean) => void;
+  toast: ToastState | null;
+  onToast: (msg: string, type?: 'ok' | 'err') => void;
+  onRefreshBootstrap: () => Promise<void>;
+  onNavigate: (page: PageId) => void;
+  onNavigateUrl: (url: string) => void;
+  onGoBack: () => void;
+  onOpenPost: (postId: number) => void;
+  onOpenRoom: (scope: string) => void;
+  onOpenGroup: (groupId: number) => void;
+  onHandoffGuichet: (prefill: GuichetPrefill) => void;
+  onSwitchSpace: (space: string) => Promise<void>;
+  onLogout: () => Promise<void>;
+}) {
+  const isAdmin = user.role === 'admin';
+  const spaceLabel = getActiveSpaceLabel(bootstrap);
+  const navPrimary = getPrimaryNavDescriptors(bootstrap.lean_view);
+  const navSecondary = getSecondaryNavDescriptors(bootstrap);
+
+  const renderPage = () => {
+    switch (page) {
+      case 'home':
+        return (
+          <HomePage
+            bootstrap={bootstrap}
+            onNavigate={onNavigate}
+            onOpenPost={onOpenPost}
+            onOpenRoom={onOpenRoom}
+            onOpenGroup={onOpenGroup}
+          />
+        );
+      case 'help':
+        return (
+          <HelpPage
+            bootstrap={bootstrap}
+            selectedPostId={selectedPostId}
+            onSelectPost={onSelectPost}
+            onToast={onToast}
+          />
+        );
+      case 'rooms':
+        return <RoomsPage bootstrap={bootstrap} initialScope={roomScope} onToast={onToast} />;
+      case 'resources':
+        return <ResourcesPage bootstrap={bootstrap} onToast={onToast} />;
+      case 'groups':
+        return (
+          <GroupsPage
+            bootstrap={bootstrap}
+            selectedGroupId={selectedGroupId}
+            onSelectGroup={onSelectGroup}
+            onToast={onToast}
+          />
+        );
+      case 'boutique':
+        return <BoutiquePage bootstrap={bootstrap} selectedItemId={selectedShopItemId} onToast={onToast} />;
+      case 'journal':
+        return <JournalPage bootstrap={bootstrap} onToast={onToast} />;
+      case 'figures':
+        return <FiguresPage bootstrap={bootstrap} onToast={onToast} />;
+      case 'vote':
+        return <VotePage bootstrap={bootstrap} onToast={onToast} />;
+      case 'guichet':
+        return (
+          <GuichetPage
+            bootstrap={bootstrap}
+            selectedThreadId={selectedThreadId}
+            prefill={guichetPrefill}
+            onClearPrefill={onClearGuichetPrefill}
+            onToast={onToast}
+          />
+        );
+      case 'suggestions':
+        return <SuggestionsPage bootstrap={bootstrap} onToast={onToast} />;
+      case 'agenda':
+        return <AgendaPage bootstrap={bootstrap} onToast={onToast} />;
+      case 'team':
+        return <TeamPage bootstrap={bootstrap} onToast={onToast} />;
+      case 'assistant':
+        return <AssistantPage bootstrap={bootstrap} onHandoffGuichet={onHandoffGuichet} onToast={onToast} />;
+      case 'sondage':
+        return <SondagePage bootstrap={bootstrap} onToast={onToast} />;
+      case 'members':
+        return <MembersPage bootstrap={bootstrap} />;
+      case 'notifications':
+        return <NotificationsPage onRefreshBootstrap={onRefreshBootstrap} onNavigateUrl={onNavigateUrl} onToast={onToast} />;
+      case 'profile':
+        return (
+          <ProfilePage
+            bootstrap={bootstrap}
+            theme={theme}
+            onSetTheme={onSetTheme}
+            onRefreshBootstrap={onRefreshBootstrap}
+            onLogout={onLogout}
+            onToast={onToast}
+          />
+        );
+      case 'admin':
+        return (
+          <AdminPage
+            bootstrap={bootstrap}
+            initialTab={adminTab}
+            onRefreshBootstrap={onRefreshBootstrap}
+            onToast={onToast}
+          />
+        );
+      case 'annee':
+        return <AnneePage bootstrap={bootstrap} onRefreshBootstrap={onRefreshBootstrap} onToast={onToast} />;
+      default:
+        return (
+          <HomePage
+            bootstrap={bootstrap}
+            onNavigate={onNavigate}
+            onOpenPost={() => onNavigate('help')}
+            onOpenRoom={() => onNavigate('rooms')}
+            onOpenGroup={() => onNavigate('groups')}
+          />
+        );
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <OfflineIndicator />
+
+      <div className="flex flex-1">
+        {/* Desktop Sidebar */}
+        <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[272px] lg:shrink-0 lg:flex-col border-r border-[var(--line)] bg-[var(--paper)] p-4">
+          <div className="flex items-center justify-between gap-2 pb-4 border-b border-[var(--line)]">
+            <button type="button" onClick={() => onNavigate('home')} className="flex items-center gap-2.5 text-left min-w-0 cursor-pointer">
+              <img src="/assets/aistudio/icon-192_f588872b.png" alt="ESTM" className="h-9 w-9 rounded-xl shadow-xs shrink-0" />
+              <div className="min-w-0">
+                <div className="font-display text-base font-extrabold leading-tight truncate">ESTM Entraide</div>
+                <div className="text-[11px] font-medium text-[var(--ink-3)] truncate">{spaceLabel}</div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="rounded-xl p-2 text-[var(--ink-3)] hover:bg-[var(--paper-2)] hover:text-[var(--ink)] transition-colors cursor-pointer shrink-0"
+              title="Changer de thème"
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+          </div>
+
+          {isAdmin && (
+            <div className="mt-3.5">
+              <label className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-3)]">Espace supervisé</label>
+              <select
+                className="estm-input !py-1.5 !text-xs font-medium"
+                value={bootstrap.space}
+                onChange={(e) => onSwitchSpace(e.target.value)}
+              >
+                <option value="ADM">Bureau ESTM (Administration)</option>
+                {bootstrap.promotions.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <nav className="mt-4 flex-1 space-y-4 overflow-y-auto pr-1">
+            <div className="space-y-1">
+              <div className="px-3 pb-1 text-[11px] font-semibold text-[var(--ink-3)]">Principal</div>
+              {navPrimary.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onNavigate(item.id)}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold whitespace-nowrap cursor-pointer transition-all duration-150 ${
+                    page === item.id
+                      ? 'bg-[var(--blue)] text-white shadow-sm'
+                      : 'text-[var(--ink-2)] hover:bg-[var(--paper-2)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <NavIcon iconKey={item.iconKey} />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-1 border-t border-[var(--line)] pt-3">
+              <div className="px-3 pb-1 text-[11px] font-semibold text-[var(--ink-3)]">Campus & services</div>
+              {navSecondary.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onNavigate(item.id)}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-150 ${
+                    page === item.id
+                      ? 'bg-[var(--blue)] text-white shadow-sm'
+                      : 'text-[var(--ink-2)] hover:bg-[var(--paper-2)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <NavIcon iconKey={item.iconKey} />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </nav>
+
+          <div className="mt-4 space-y-2.5 border-t border-[var(--line)] pt-3">
+            <PWAInstallButton />
+
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('profile')}
+                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 text-left hover:bg-[var(--paper-2)] transition-colors cursor-pointer"
+              >
+                <Avatar name={user.name} size="sm" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold truncate">{user.name}</div>
+                  <div className="text-[11px] text-[var(--ink-3)] truncate">{user.klass ? `Classe ${user.klass}` : user.role}</div>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('notifications')}
+                className="relative rounded-xl p-2 text-[var(--ink-2)] hover:bg-[var(--paper-2)] transition-colors cursor-pointer"
+                title="Notifications"
+              >
+                <Bell className="h-4 w-4" />
+                {bootstrap.unread_notifications > 0 && (
+                  <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--bad)] px-1 font-mono text-[9px] font-bold text-white tabular-nums">
+                    {bootstrap.unread_notifications}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Column */}
+        <div className="flex flex-1 flex-col min-w-0">
+          {/* Mobile Top Header */}
+          <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--paper)]/95 px-4 py-2.5 backdrop-blur-sm pt-safe">
+            <button type="button" onClick={() => onNavigate('home')} className="flex items-center gap-2 cursor-pointer">
+              <img src="/assets/aistudio/icon-192_f588872b.png" alt="ESTM" className="h-8 w-8 rounded-lg" />
+              <div className="text-left">
+                <div className="font-display text-sm font-extrabold leading-tight">ESTM Entraide</div>
+                <div className="text-[10px] text-[var(--ink-3)]">{spaceLabel}</div>
+              </div>
+            </button>
+
+            <div className="flex items-center gap-1.5">
+              <PWAInstallButton compact />
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--ink-2)] hover:bg-[var(--paper-2)] cursor-pointer"
+              >
+                {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('notifications')}
+                className="relative flex h-9 w-9 items-center justify-center rounded-xl text-[var(--ink-2)] hover:bg-[var(--paper-2)] cursor-pointer"
+              >
+                <Bell className="h-4 w-4" />
+                {bootstrap.unread_notifications > 0 && (
+                  <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--bad)] px-1 font-mono text-[9px] font-bold text-white">
+                    {bootstrap.unread_notifications}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('profile')}
+                className="flex h-9 w-9 items-center justify-center rounded-xl hover:bg-[var(--paper-2)] cursor-pointer"
+              >
+                <Avatar name={user.name} size="sm" />
+              </button>
+            </div>
+          </header>
+
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-24 lg:px-8 lg:py-7 lg:pb-10">
+            {((page !== 'home' && !(page === 'help' && selectedPostId !== null) && !(page === 'groups' && selectedGroupId !== null)) ||
+              (isAdmin && bootstrap.space !== 'ADM')) && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                {page !== 'home' &&
+                  !(page === 'help' && selectedPostId !== null) &&
+                  !(page === 'groups' && selectedGroupId !== null) && (
+                    <button
+                      type="button"
+                      onClick={onGoBack}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-3 py-1.5 text-xs font-bold text-[var(--ink-2)] hover:border-[var(--blue)] hover:text-[var(--blue)] transition-colors cursor-pointer"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" /> Retour
+                    </button>
+                  )}
+                {isAdmin && bootstrap.space !== 'ADM' && (
+                  <button
+                    type="button"
+                    onClick={() => onSwitchSpace('ADM')}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-2)] bg-[var(--blue-soft)] px-3 py-1.5 text-xs font-bold text-[var(--blue)] hover:opacity-90 transition-opacity cursor-pointer"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" /> Retour au Bureau ESTM
+                  </button>
+                )}
+              </div>
+            )}
+            <div key={`${page}-${bootstrap.space}`} className="estm-page-enter">
+              {renderPage()}
+            </div>
+          </main>
+        </div>
+      </div>
+
+      {/* Mobile Bottom Tab Bar */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 flex items-center justify-around border-t border-[var(--line)] bg-[var(--paper)]/95 px-1 pt-1.5 pb-safe backdrop-blur-sm">
+        {navPrimary.slice(0, 4).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onNavigate(item.id)}
+            className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-bold cursor-pointer ${
+              page === item.id ? 'text-[var(--blue)]' : 'text-[var(--ink-3)]'
+            }`}
+          >
+            <NavIcon iconKey={item.iconKey} />
+            <span className="truncate max-w-[70px]">{item.label}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => onSetMoreOpen(true)}
+          className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-bold cursor-pointer ${
+            moreOpen ? 'text-[var(--blue)]' : 'text-[var(--ink-3)]'
+          }`}
+        >
+          <Menu className="h-4 w-4" />
+          <span>Plus</span>
+        </button>
+      </nav>
+
+      {/* Mobile "Plus" Drawer */}
+      {moreOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-xs"
+          onClick={() => onSetMoreOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-[var(--paper)] p-5 pb-safe max-h-[82vh] overflow-y-auto space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-display text-base font-bold">Menu ESTM Entraide</span>
+              <button type="button" onClick={() => onSetMoreOpen(false)} className="p-1.5 cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {isAdmin && (
+              <select className="estm-input !text-xs" value={bootstrap.space} onChange={(e) => onSwitchSpace(e.target.value)}>
+                <option value="ADM">Bureau ESTM (Administration)</option>
+                {bootstrap.promotions.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              {[...navPrimary.slice(4), ...navSecondary, { id: 'profile' as PageId, label: 'Mon Profil', iconKey: 'profile' as NavIconKey }].map(
+                (item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate(item.id)}
+                    className={`flex items-center gap-2 rounded-xl px-3 py-3 text-xs font-bold text-left cursor-pointer ${
+                      page === item.id ? 'bg-[var(--blue)] text-white' : 'bg-[var(--paper-2)] text-[var(--ink)]'
+                    }`}
+                  >
+                    <NavIcon iconKey={item.iconKey} />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                )
+              )}
+            </div>
+
+            <PWAInstallButton />
+          </div>
+        </div>
+      )}
+
+      {toast && <ToastBanner toast={toast} />}
+    </div>
+  );
+}
