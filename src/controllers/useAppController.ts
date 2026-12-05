@@ -134,14 +134,14 @@ export function useAppController() {
     if (!isSignedIn) return;
     const refreshIfStale = () => {
       if (document.visibilityState !== 'visible') return;
-      if (Date.now() - lastRefreshRef.current < 15000) return;
+      if (Date.now() - lastRefreshRef.current < 30000) return;
       loadBootstrap();
     };
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
         loadBootstrap();
       }
-    }, 25000);
+    }, 60000);
     window.addEventListener('focus', refreshIfStale);
     document.addEventListener('visibilitychange', refreshIfStale);
     return () => {

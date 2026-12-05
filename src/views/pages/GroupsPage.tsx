@@ -333,7 +333,11 @@ function GroupDetail({
 
   useEffect(() => {
     loadMsgs();
-    const id = setInterval(loadMsgs, 5000);
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadMsgs();
+      }
+    }, 12000);
     return () => clearInterval(id);
   }, [group.id]);
 

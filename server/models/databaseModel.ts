@@ -592,8 +592,10 @@ function resolveLocalDbPath(): string {
 }
 
 const LOCAL_DB_PATH = resolveLocalDbPath();
-const KV_READ_TTL_MS = 1200;
+const KV_REV_KEY = `${KV_KEY}:rev`;
+const KV_READ_TTL_MS = 4000;
 let cachedDb: DbState | null = null;
+let cachedDbRev: string | null = null;
 let lastKvFetchAt = 0;
 let loadPromise: Promise<DbState> | null = null;
 let activeChunkMeta: { writeId: string; chunks: number } | null = null;
@@ -782,12 +784,15 @@ async function writeKvSnapshot(state: DbState): Promise<void> {
   const prevMeta = activeChunkMeta;
   const serialized = JSON.stringify(state);
   const gzB64 = zlib.gzipSync(Buffer.from(serialized, 'utf-8'), { level: 4 }).toString('base64');
+  const nextRev = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
 
   if (gzB64.length <= KV_CHUNK_CHARS) {
     await kvRawSet(
       KV_KEY,
       JSON.stringify({ v: 2, encoding: 'gzip-base64', data: gzB64 })
     );
+    await kvRawSet(KV_REV_KEY, nextRev).catch(() => {});
+    cachedDbRev = nextRev;
     activeChunkMeta = null;
     if (prevMeta) {
       await kvRawDel(
@@ -797,7 +802,7 @@ async function writeKvSnapshot(state: DbState): Promise<void> {
     return;
   }
 
-  const writeId = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
+  const writeId = nextRev;
   const totalChunks = Math.ceil(gzB64.length / KV_CHUNK_CHARS);
   const writtenKeys: string[] = [];
   try {
@@ -816,6 +821,8 @@ async function writeKvSnapshot(state: DbState): Promise<void> {
       KV_KEY,
       JSON.stringify({ v: 2, encoding: 'gzip-base64-chunks', writeId, chunks: totalChunks })
     );
+    await kvRawSet(KV_REV_KEY, nextRev).catch(() => {});
+    cachedDbRev = nextRev;
   } catch (err) {
     if (writtenKeys.length > 0) {
       await kvRawDel(writtenKeys);
@@ -860,6 +867,11 @@ function createStorageError(message: string): Error & { status: number } {
   return err;
 }
 
+function isUpstashPlanLimitError(err: unknown): boolean {
+  const msg = String((err as Error)?.message || '');
+  return /Fixed plan limits|upgrade manually|monthly.*limit|daily.*limit|HTTP 403/i.test(msg);
+}
+
 export async function getDb(options?: { fresh?: boolean }): Promise<DbState> {
   const kvReady = isKvConfigured();
   if (cachedDb && !kvReady) return cachedDb;
@@ -870,12 +882,25 @@ export async function getDb(options?: { fresh?: boolean }): Promise<DbState> {
 
   loadPromise = (async () => {
     if (kvReady) {
+      if (cachedDb && cachedDbRev && !options?.fresh) {
+        try {
+          const remoteRev = await kvRawGet(KV_REV_KEY);
+          if (remoteRev && remoteRev === cachedDbRev) {
+            lastKvFetchAt = Date.now();
+            return cachedDb;
+          }
+        } catch {
+          // Fall through to full read / error reporting
+        }
+      }
+
       let lastErr: unknown = null;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const fromKv = await kvGet();
+          const [fromKv, rev] = await Promise.all([kvGet(), kvRawGet(KV_REV_KEY).catch(() => null)]);
           if (fromKv) {
             cachedDb = fromKv;
+            cachedDbRev = rev;
             lastKvFetchAt = Date.now();
             return cachedDb;
           }
@@ -887,12 +912,20 @@ export async function getDb(options?: { fresh?: boolean }): Promise<DbState> {
         } catch (ex) {
           lastErr = ex;
           console.error(`[KV] read attempt ${attempt + 1} failed:`, (ex as Error).message);
+          if (isUpstashPlanLimitError(ex)) {
+            break;
+          }
           if (attempt === 0) {
             await new Promise((r) => setTimeout(r, 150));
           }
         }
       }
       if (cachedDb) return cachedDb;
+      if (isUpstashPlanLimitError(lastErr)) {
+        throw createStorageError(
+          'La base Redis Upstash a atteint la limite de son plan gratuit (HTTP 403). Crée une nouvelle base Redis gratuite sur Vercel Storage / Upstash (puis redéploie), ou mets à niveau le plan sur Upstash Console.'
+        );
+      }
       throw createStorageError(
         `Impossible de lire la base de données Redis/KV (${(lastErr as Error)?.message || 'erreur réseau'}). Réessaie dans un instant.`
       );
@@ -953,6 +986,11 @@ export async function saveDb(state: DbState, options?: { strict?: boolean }): Pr
     console.error('[KV] save failed:', detail);
     if (options?.strict) {
       cachedDb = prevCached;
+      if (isUpstashPlanLimitError(ex)) {
+        throw createStorageError(
+          'La base Redis Upstash a atteint la limite de son plan gratuit (HTTP 403). Crée une nouvelle base Redis gratuite sur Vercel Storage / Upstash (puis redéploie), ou mets à niveau le plan sur Upstash Console.'
+        );
+      }
       throw createStorageError(
         `Impossible d'enregistrer les données dans le stockage persistant Redis/KV (${detail}). Vérifie les variables KV_REST_API_URL / KV_REST_API_TOKEN (avec droit d'écriture) sur Vercel.`
       );
@@ -962,6 +1000,7 @@ export async function saveDb(state: DbState, options?: { strict?: boolean }): Pr
 
 export function replaceDbCache(state: DbState): void {
   cachedDb = state;
+  cachedDbRev = null;
   lastKvFetchAt = Date.now();
 }
 

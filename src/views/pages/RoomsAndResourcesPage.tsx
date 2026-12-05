@@ -45,7 +45,11 @@ export function RoomsPage({
 
   useEffect(() => {
     loadMessages();
-    const id = setInterval(loadMessages, 5000);
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadMessages();
+      }
+    }, 12000);
     return () => clearInterval(id);
   }, [scope]);
 

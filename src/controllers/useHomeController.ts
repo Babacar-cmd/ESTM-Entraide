@@ -44,13 +44,14 @@ export function useHomeController(bootstrap: AppBootstrap) {
   useEffect(() => {
     if (!bootstrap.lean_view) return;
     const id = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
       try {
         const st = await apiFetch<HomeData['office_stats']>('/api/stats');
         setData((prev) => (prev ? { ...prev, office_stats: st } : prev));
       } catch {
         // Ignore transient poll errors
       }
-    }, 15000);
+    }, 45000);
     return () => clearInterval(id);
   }, [bootstrap.lean_view]);
 
