@@ -57,7 +57,7 @@ export async function apiFetch<T = unknown>(
       throw new ApiError(
         String(
           data.error ||
-            `Le serveur a mis trop de temps à répondre (${res.status}). Vérifie la connexion Redis/KV sur Vercel puis réessaie.`
+            `Le serveur a mis trop de temps à répondre (${res.status}). Vérifie la connexion PostgreSQL (Neon) sur Vercel puis réessaie.`
         ),
         res.status
       );

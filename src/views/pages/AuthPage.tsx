@@ -151,13 +151,12 @@ export function AuthPage({
                 {bootstrap.persistent_storage_configured === false && (
                   <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 space-y-1">
                     <div className="font-bold text-amber-700 dark:text-amber-300">
-                      Stockage persistant non configuré sur cet environnement Vercel
+                      Base PostgreSQL (Neon) non configurée sur cet environnement Vercel
                     </div>
                     <p>
-                      Connecte <code>KV_REST_API_URL</code> + <code>KV_REST_API_TOKEN</code> (ou{' '}
-                      <code>UPSTASH_REDIS_REST_URL</code> + <code>UPSTASH_REDIS_REST_TOKEN</code> /{' '}
-                      <code>REDIS_URL</code>) sur ce projet Vercel pour Production et Preview, puis relance un
-                      redéploiement afin de conserver les données après actualisation.
+                      Connecte <strong>Neon (PostgreSQL)</strong> depuis Vercel Storage (variables{' '}
+                      <code>DATABASE_URL</code> / <code>POSTGRES_URL</code>) pour Production et Preview, puis relance un
+                      redéploiement afin de conserver les données.
                     </p>
                   </div>
                 )}

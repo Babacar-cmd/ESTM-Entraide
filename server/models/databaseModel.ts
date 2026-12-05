@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { Pool } from 'pg';
 import zlib from 'zlib';
 
 export type UserRole = 'admin' | 'manager' | 'staff' | 'student';
@@ -493,8 +494,8 @@ function currentAcademicYearDefault(): string {
   return `${start}-${start + 1}`;
 }
 
-const KV_KEY = 'estm_entraide_db_v1';
-const KV_CHUNK_CHARS = 450_000;
+const PG_STORE_ROW_ID = 'main';
+const DB_READ_TTL_MS = 4000;
 
 function stripEnvQuotes(val: string | undefined): string {
   const s = (val || '').trim();
@@ -504,69 +505,40 @@ function stripEnvQuotes(val: string | undefined): string {
   return s;
 }
 
-function parseUpstashRestFromRedisUrl(rawUrl: string | undefined): { url: string; token: string } | null {
-  const cleaned = stripEnvQuotes(rawUrl);
-  if (!cleaned || !/^rediss?:\/\//i.test(cleaned)) return null;
-  try {
-    const parsed = new URL(cleaned);
-    const host = parsed.hostname;
-    const token = decodeURIComponent(parsed.password || '');
-    if (!host || !token) return null;
-    if (!host.endsWith('.upstash.io') && !host.includes('upstash')) return null;
-    return { url: `https://${host}`, token };
-  } catch {
-    return null;
-  }
-}
-
-function resolveKvConfig(): { url: string; token: string } {
-  const pairs: Array<[string | undefined, string | undefined]> = [
-    [process.env.KV_REST_API_URL, process.env.KV_REST_API_TOKEN],
-    [process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN],
-    [process.env.STORAGE_REST_API_URL, process.env.STORAGE_REST_API_TOKEN],
+function resolvePostgresUrl(): string {
+  const directCandidates: Array<string | undefined> = [
+    process.env.DATABASE_URL,
+    process.env.POSTGRES_URL,
+    process.env.POSTGRES_PRISMA_URL,
+    process.env.NEON_DATABASE_URL,
+    process.env.DATABASE_URL_UNPOOLED,
+    process.env.POSTGRES_URL_NON_POOLING,
   ];
 
+  const dynamicPooled: string[] = [];
+  const dynamicUnpooled: string[] = [];
   for (const [key, val] of Object.entries(process.env)) {
     if (!val) continue;
-    if (key.endsWith('_KV_REST_API_URL')) {
-      const prefix = key.slice(0, -'_KV_REST_API_URL'.length);
-      pairs.push([val, process.env[`${prefix}_KV_REST_API_TOKEN`]]);
-    } else if (key.endsWith('_UPSTASH_REDIS_REST_URL')) {
-      const prefix = key.slice(0, -'_UPSTASH_REDIS_REST_URL'.length);
-      pairs.push([val, process.env[`${prefix}_UPSTASH_REDIS_REST_TOKEN`]]);
-    } else if (key.endsWith('_REST_API_URL')) {
-      const prefix = key.slice(0, -'_REST_API_URL'.length);
-      pairs.push([val, process.env[`${prefix}_REST_API_TOKEN`]]);
+    if (key.endsWith('_DATABASE_URL') || key.endsWith('_POSTGRES_URL')) {
+      if (key.includes('UNPOOLED') || key.includes('NON_POOLING')) {
+        dynamicUnpooled.push(val);
+      } else {
+        dynamicPooled.push(val);
+      }
     }
   }
 
-  for (const [rawUrl, rawToken] of pairs) {
-    const url = stripEnvQuotes(rawUrl).replace(/\/+$/, '');
-    const token = stripEnvQuotes(rawToken);
-    if (url && token && /^https?:\/\//i.test(url)) {
-      return { url, token };
+  for (const raw of [...directCandidates, ...dynamicPooled, ...dynamicUnpooled]) {
+    const cleaned = stripEnvQuotes(raw);
+    if (cleaned && /^postgres(?:ql)?:\/\//i.test(cleaned)) {
+      return cleaned;
     }
   }
-
-  const redisCandidates = [
-    process.env.KV_URL,
-    process.env.UPSTASH_REDIS_URL,
-    process.env.REDIS_URL,
-    ...Object.entries(process.env)
-      .filter(([k]) => k.endsWith('_KV_URL') || k.endsWith('_REDIS_URL'))
-      .map(([, v]) => v),
-  ];
-  for (const candidate of redisCandidates) {
-    const derived = parseUpstashRestFromRedisUrl(candidate);
-    if (derived) return derived;
-  }
-
-  return { url: '', token: '' };
+  return '';
 }
 
-export function isKvConfigured(): boolean {
-  const { url, token } = resolveKvConfig();
-  return Boolean(url && token);
+export function isPostgresConfigured(): boolean {
+  return Boolean(resolvePostgresUrl());
 }
 
 export function isServerlessRuntime(): boolean {
@@ -574,7 +546,7 @@ export function isServerlessRuntime(): boolean {
 }
 
 export function isPersistentStorageConfigured(): boolean {
-  if (isKvConfigured()) return true;
+  if (isPostgresConfigured()) return true;
   return !isServerlessRuntime();
 }
 
@@ -592,273 +564,219 @@ function resolveLocalDbPath(): string {
 }
 
 const LOCAL_DB_PATH = resolveLocalDbPath();
-const KV_REV_KEY = `${KV_KEY}:rev`;
-const KV_READ_TTL_MS = 4000;
 let cachedDb: DbState | null = null;
 let cachedDbRev: string | null = null;
-let lastKvFetchAt = 0;
+let lastDbFetchAt = 0;
 let loadPromise: Promise<DbState> | null = null;
-let activeChunkMeta: { writeId: string; chunks: number } | null = null;
-let hasPurgedLegacyChunks = false;
 
-async function kvRawGet(key: string): Promise<string | null> {
-  const { url, token } = resolveKvConfig();
-  if (!url || !token) throw new Error('KV non configuré');
-  const res = await fetch(`${url}/get/${encodeURIComponent(key)}`, {
-    headers: { Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`KV get HTTP ${res.status}${errText ? `: ${errText.slice(0, 160)}` : ''}`);
-  }
-  const json = (await res.json()) as { result?: unknown };
-  if (json.result === null || json.result === undefined) return null;
-  return typeof json.result === 'string' ? json.result : JSON.stringify(json.result);
+let pgPool: Pool | null = null;
+let pgPoolUrl = '';
+let pgSchemaReady = false;
+let pgSchemaPromise: Promise<void> | null = null;
+
+const cachedFileB64Map = new Map<string, string>();
+const syncedFileIds = new Set<string>();
+let forceFileSyncCleanup = true;
+
+function sanitizePgErrorMessage(err: unknown): string {
+  const raw = String((err as Error)?.message || 'erreur de connexion PostgreSQL');
+  return raw.replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, 'postgresql://***');
 }
 
-async function kvRawSet(key: string, value: string): Promise<void> {
-  const { url, token } = resolveKvConfig();
-  if (!url || !token) throw new Error('KV non configuré');
-  const res = await fetch(`${url}/set/${encodeURIComponent(key)}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'text/plain; charset=utf-8',
-    },
-    body: value,
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`KV set HTTP ${res.status}${errText ? `: ${errText.slice(0, 160)}` : ''}`);
-  }
-}
+function getPgPool(): Pool {
+  const url = resolvePostgresUrl();
+  if (!url) throw new Error('Base PostgreSQL non configurée');
+  if (pgPool && pgPoolUrl === url) return pgPool;
 
-async function kvRawDel(keys: string[]): Promise<number> {
-  if (keys.length === 0) return 0;
-  const { url, token } = resolveKvConfig();
-  if (!url || !token) return 0;
-  let deleted = 0;
-  for (let i = 0; i < keys.length; i += 200) {
-    const batch = keys.slice(i, i + 200);
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(['DEL', ...batch]),
-        signal: AbortSignal.timeout(4000),
-      });
-      if (res.ok) {
-        const json = (await res.json()) as { result?: unknown };
-        deleted += Number(json.result || 0);
-      }
-    } catch {
-      // Best-effort cleanup
-    }
-  }
-  return deleted;
-}
-
-async function kvScanKeys(pattern: string): Promise<string[]> {
-  const { url, token } = resolveKvConfig();
-  if (!url || !token) return [];
-  let cursor = '0';
-  const keys: string[] = [];
-  for (let iter = 0; iter < 40; iter++) {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(['SCAN', cursor, 'MATCH', pattern, 'COUNT', 1000]),
-        signal: AbortSignal.timeout(4000),
-      });
-      if (!res.ok) break;
-      const json = (await res.json()) as { result?: [string | number, string[]] };
-      const pair = json.result;
-      if (!Array.isArray(pair) || pair.length < 2) break;
-      if (Array.isArray(pair[1])) {
-        keys.push(...pair[1]);
-      }
-      cursor = String(pair[0] ?? '0');
-      if (cursor === '0') break;
-    } catch {
-      break;
-    }
-  }
-  return keys;
-}
-
-async function getLiveChunkWriteIdFromKv(): Promise<string | null> {
+  let isLocal = false;
   try {
-    const raw = await kvRawGet(KV_KEY);
-    if (!raw) return null;
-    let parsed: unknown = JSON.parse(raw);
-    if (typeof parsed === 'string') parsed = JSON.parse(parsed);
-    if (!parsed || typeof parsed !== 'object') return null;
-    const env = parsed as Record<string, unknown>;
-    if (env.v === 2 && env.encoding === 'gzip-base64-chunks' && typeof env.writeId === 'string') {
-      return env.writeId;
-    }
-    return null;
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    const sslMode = (parsed.searchParams.get('sslmode') || '').toLowerCase();
+    isLocal =
+      sslMode === 'disable' ||
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1';
   } catch {
-    return activeChunkMeta?.writeId || null;
-  }
-}
-
-async function purgeOrphanedKvChunks(keepWriteId: string | null): Promise<number> {
-  const allChunkKeys = await kvScanKeys(`${KV_KEY}:c:*`);
-  if (allChunkKeys.length === 0) return 0;
-  const keepPrefix = keepWriteId ? `${KV_KEY}:c:${keepWriteId}:` : null;
-  const toDelete = keepPrefix ? allChunkKeys.filter((k) => !k.startsWith(keepPrefix)) : allChunkKeys;
-  if (toDelete.length === 0) return 0;
-  const deleted = await kvRawDel(toDelete);
-  console.log(`[KV] purged ${deleted}/${toDelete.length} orphaned chunk(s)`);
-  return deleted;
-}
-
-function isKvQuotaError(err: unknown): boolean {
-  const msg = String((err as Error)?.message || '');
-  return /quota|capacity|oom|maxmemory|exceeded/i.test(msg);
-}
-
-async function kvGet(): Promise<DbState | null> {
-  if (!isKvConfigured()) return null;
-  const raw = await kvRawGet(KV_KEY);
-  if (!raw) return null;
-
-  let parsed: unknown = JSON.parse(raw);
-  if (typeof parsed === 'string') {
-    parsed = JSON.parse(parsed);
-  }
-  if (!parsed || typeof parsed !== 'object') return null;
-
-  const envelope = parsed as Record<string, unknown>;
-  if (envelope.v === 2 && envelope.encoding === 'gzip-base64' && typeof envelope.data === 'string') {
-    activeChunkMeta = null;
-    const jsonStr = zlib.gunzipSync(Buffer.from(envelope.data, 'base64')).toString('utf-8');
-    const state = JSON.parse(jsonStr) as Partial<DbState>;
-    return state && Array.isArray(state.users) ? (state as DbState) : null;
+    isLocal = false;
   }
 
-  if (
-    envelope.v === 2 &&
-    envelope.encoding === 'gzip-base64-chunks' &&
-    typeof envelope.writeId === 'string' &&
-    typeof envelope.chunks === 'number' &&
-    envelope.chunks > 0 &&
-    envelope.chunks <= 200
-  ) {
-    activeChunkMeta = { writeId: envelope.writeId, chunks: envelope.chunks };
-    const parts = new Array<string>(envelope.chunks);
-    for (let i = 0; i < envelope.chunks; i += 4) {
-      const batch = Array.from({ length: Math.min(4, envelope.chunks - i) }, (_, offset) => i + offset);
-      await Promise.all(
-        batch.map(async (idx) => {
-          const chunk = await kvRawGet(`${KV_KEY}:c:${envelope.writeId}:${idx}`);
-          if (chunk === null) {
-            throw new Error(`KV missing chunk ${idx} of ${envelope.chunks}`);
-          }
-          parts[idx] = chunk;
-        })
-      );
+  pgPool = new Pool({
+    connectionString: url,
+    max: 3,
+    idleTimeoutMillis: 15000,
+    connectionTimeoutMillis: 9000,
+    ssl: isLocal ? false : { rejectUnauthorized: false },
+  });
+  pgPool.on('error', (err) => {
+    console.error('[PG] pool error:', sanitizePgErrorMessage(err));
+  });
+  pgPoolUrl = url;
+  pgSchemaReady = false;
+  pgSchemaPromise = null;
+  return pgPool;
+}
+
+async function ensurePgSchema(pool: Pool): Promise<void> {
+  if (pgSchemaReady) return;
+  if (!pgSchemaPromise) {
+    pgSchemaPromise = (async () => {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS estm_store (
+          id TEXT PRIMARY KEY,
+          rev TEXT NOT NULL,
+          payload BYTEA NOT NULL,
+          updated_at BIGINT NOT NULL
+        );
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS estm_files (
+          id TEXT PRIMARY KEY,
+          data BYTEA NOT NULL
+        );
+      `);
+      pgSchemaReady = true;
+    })().finally(() => {
+      pgSchemaPromise = null;
+    });
+  }
+  await pgSchemaPromise;
+}
+
+async function pgGet(): Promise<{ state: DbState; rev: string } | null> {
+  const pool = getPgPool();
+  await ensurePgSchema(pool);
+  const res = await pool.query<{ rev: string; payload: Buffer }>(
+    'SELECT rev, payload FROM estm_store WHERE id = $1',
+    [PG_STORE_ROW_ID]
+  );
+  if (res.rows.length === 0) return null;
+
+  const row = res.rows[0];
+  const jsonStr = zlib.gunzipSync(row.payload).toString('utf-8');
+  const parsed = JSON.parse(jsonStr) as Partial<DbState>;
+  if (!parsed || !Array.isArray(parsed.users)) return null;
+
+  const state = parsed as DbState;
+  state.files = Array.isArray(state.files) ? state.files : [];
+
+  const missingIds: string[] = [];
+  for (const f of state.files) {
+    if (f.data_base64) {
+      cachedFileB64Map.set(f.id, f.data_base64);
+    } else {
+      const hit = cachedFileB64Map.get(f.id);
+      if (hit !== undefined) {
+        f.data_base64 = hit;
+      } else {
+        missingIds.push(f.id);
+      }
     }
-    const jsonStr = zlib.gunzipSync(Buffer.from(parts.join(''), 'base64')).toString('utf-8');
-    const state = JSON.parse(jsonStr) as Partial<DbState>;
-    return state && Array.isArray(state.users) ? (state as DbState) : null;
   }
 
-  if (!Array.isArray((parsed as Partial<DbState>).users)) {
-    return null;
+  if (missingIds.length > 0) {
+    const filesRes = await pool.query<{ id: string; data: Buffer }>(
+      'SELECT id, data FROM estm_files WHERE id = ANY($1::text[])',
+      [missingIds]
+    );
+    const fetchedById = new Map<string, string>();
+    for (const fr of filesRes.rows) {
+      const b64 = fr.data.toString('base64');
+      fetchedById.set(fr.id, b64);
+      cachedFileB64Map.set(fr.id, b64);
+    }
+    for (const f of state.files) {
+      if (!f.data_base64) {
+        f.data_base64 = fetchedById.get(f.id) || '';
+      }
+    }
   }
-  return parsed as DbState;
+
+  syncedFileIds.clear();
+  for (const f of state.files) {
+    if (f.data_base64) {
+      syncedFileIds.add(f.id);
+    }
+  }
+  forceFileSyncCleanup = false;
+  return { state, rev: row.rev };
 }
 
-async function writeKvSnapshot(state: DbState): Promise<void> {
-  const prevMeta = activeChunkMeta;
-  const serialized = JSON.stringify(state);
-  const gzB64 = zlib.gzipSync(Buffer.from(serialized, 'utf-8'), { level: 4 }).toString('base64');
+async function pgSet(state: DbState): Promise<void> {
+  const pool = getPgPool();
+  await ensurePgSchema(pool);
+
+  const files = Array.isArray(state.files) ? state.files : [];
+  const currentIds = files.map((f) => f.id);
+  const currentIdSet = new Set(currentIds);
+
+  const filesToWrite = files.filter(
+    (f) => f.data_base64 && (forceFileSyncCleanup || !syncedFileIds.has(f.id))
+  );
+  const hadDeletedFiles =
+    forceFileSyncCleanup || Array.from(syncedFileIds).some((id) => !currentIdSet.has(id));
+
+  const metaState: DbState = {
+    ...state,
+    files: files.map((f) => ({ ...f, data_base64: '' })),
+  };
+  const payload = zlib.gzipSync(Buffer.from(JSON.stringify(metaState), 'utf-8'), { level: 4 });
   const nextRev = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
+  const updatedAt = Math.floor(Date.now() / 1000);
 
-  if (gzB64.length <= KV_CHUNK_CHARS) {
-    await kvRawSet(
-      KV_KEY,
-      JSON.stringify({ v: 2, encoding: 'gzip-base64', data: gzB64 })
-    );
-    await kvRawSet(KV_REV_KEY, nextRev).catch(() => {});
-    cachedDbRev = nextRev;
-    activeChunkMeta = null;
-    if (prevMeta) {
-      await kvRawDel(
-        Array.from({ length: prevMeta.chunks }, (_, idx) => `${KV_KEY}:c:${prevMeta.writeId}:${idx}`)
-      );
-    }
-    return;
-  }
-
-  const writeId = nextRev;
-  const totalChunks = Math.ceil(gzB64.length / KV_CHUNK_CHARS);
-  const writtenKeys: string[] = [];
+  const client = await pool.connect();
   try {
-    for (let i = 0; i < totalChunks; i += 3) {
-      const batch = Array.from({ length: Math.min(3, totalChunks - i) }, (_, offset) => i + offset);
-      await Promise.all(
-        batch.map(async (idx) => {
-          const key = `${KV_KEY}:c:${writeId}:${idx}`;
-          const slice = gzB64.slice(idx * KV_CHUNK_CHARS, (idx + 1) * KV_CHUNK_CHARS);
-          await kvRawSet(key, slice);
-          writtenKeys.push(key);
-        })
+    await client.query('BEGIN');
+
+    for (const f of filesToWrite) {
+      const buf = Buffer.from(f.data_base64, 'base64');
+      await client.query(
+        'INSERT INTO estm_files (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data',
+        [f.id, buf]
       );
     }
-    await kvRawSet(
-      KV_KEY,
-      JSON.stringify({ v: 2, encoding: 'gzip-base64-chunks', writeId, chunks: totalChunks })
-    );
-    await kvRawSet(KV_REV_KEY, nextRev).catch(() => {});
-    cachedDbRev = nextRev;
-  } catch (err) {
-    if (writtenKeys.length > 0) {
-      await kvRawDel(writtenKeys);
+
+    if (hadDeletedFiles) {
+      if (currentIds.length === 0) {
+        await client.query('DELETE FROM estm_files');
+      } else {
+        await client.query('DELETE FROM estm_files WHERE NOT (id = ANY($1::text[]))', [currentIds]);
+      }
     }
+
+    await client.query(
+      `INSERT INTO estm_store (id, rev, payload, updated_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (id) DO UPDATE
+         SET rev = EXCLUDED.rev,
+             payload = EXCLUDED.payload,
+             updated_at = EXCLUDED.updated_at`,
+      [PG_STORE_ROW_ID, nextRev, payload, updatedAt]
+    );
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
+  } finally {
+    client.release();
   }
 
-  activeChunkMeta = { writeId, chunks: totalChunks };
-  if (prevMeta && prevMeta.writeId !== writeId) {
-    await kvRawDel(
-      Array.from({ length: prevMeta.chunks }, (_, idx) => `${KV_KEY}:c:${prevMeta.writeId}:${idx}`)
-    );
+  for (const id of Array.from(syncedFileIds)) {
+    if (!currentIdSet.has(id)) {
+      syncedFileIds.delete(id);
+      cachedFileB64Map.delete(id);
+    }
   }
-}
-
-async function kvSet(state: DbState): Promise<void> {
-  if (!isKvConfigured()) return;
-  try {
-    await writeKvSnapshot(state);
-    if (!hasPurgedLegacyChunks) {
-      hasPurgedLegacyChunks = true;
-      await purgeOrphanedKvChunks(activeChunkMeta?.writeId || null);
+  for (const f of files) {
+    if (f.data_base64) {
+      syncedFileIds.add(f.id);
+      cachedFileB64Map.set(f.id, f.data_base64);
     }
-  } catch (err) {
-    if (!isKvQuotaError(err)) {
-      throw err;
-    }
-    const keepWriteId = await getLiveChunkWriteIdFromKv();
-    const deleted = await purgeOrphanedKvChunks(keepWriteId);
-    hasPurgedLegacyChunks = true;
-    if (deleted === 0 && keepWriteId) {
-      // No orphaned chunks left; still attempt single retry after cleanup
-      throw err;
-    }
-    await writeKvSnapshot(state);
   }
+  forceFileSyncCleanup = false;
+  cachedDbRev = nextRev;
 }
 
 function createStorageError(message: string): Error & { status: number } {
@@ -867,67 +785,58 @@ function createStorageError(message: string): Error & { status: number } {
   return err;
 }
 
-function isUpstashPlanLimitError(err: unknown): boolean {
-  const msg = String((err as Error)?.message || '');
-  return /Fixed plan limits|upgrade manually|monthly.*limit|daily.*limit|HTTP 403/i.test(msg);
-}
-
 export async function getDb(options?: { fresh?: boolean }): Promise<DbState> {
-  const kvReady = isKvConfigured();
-  if (cachedDb && !kvReady) return cachedDb;
-  if (cachedDb && !options?.fresh && Date.now() - lastKvFetchAt < KV_READ_TTL_MS) {
+  const pgReady = isPostgresConfigured();
+  if (cachedDb && !pgReady) return cachedDb;
+  if (cachedDb && !options?.fresh && Date.now() - lastDbFetchAt < DB_READ_TTL_MS) {
     return cachedDb;
   }
   if (loadPromise) return loadPromise;
 
   loadPromise = (async () => {
-    if (kvReady) {
+    if (pgReady) {
       if (cachedDb && cachedDbRev && !options?.fresh) {
         try {
-          const remoteRev = await kvRawGet(KV_REV_KEY);
-          if (remoteRev && remoteRev === cachedDbRev) {
-            lastKvFetchAt = Date.now();
+          const pool = getPgPool();
+          await ensurePgSchema(pool);
+          const revRes = await pool.query<{ rev: string }>(
+            'SELECT rev FROM estm_store WHERE id = $1',
+            [PG_STORE_ROW_ID]
+          );
+          if (revRes.rows[0]?.rev && revRes.rows[0].rev === cachedDbRev) {
+            lastDbFetchAt = Date.now();
             return cachedDb;
           }
         } catch {
-          // Fall through to full read / error reporting
+          // Fall through to full read / retry
         }
       }
 
       let lastErr: unknown = null;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const [fromKv, rev] = await Promise.all([kvGet(), kvRawGet(KV_REV_KEY).catch(() => null)]);
-          if (fromKv) {
-            cachedDb = fromKv;
-            cachedDbRev = rev;
-            lastKvFetchAt = Date.now();
+          const loaded = await pgGet();
+          if (loaded) {
+            cachedDb = loaded.state;
+            cachedDbRev = loaded.rev;
+            lastDbFetchAt = Date.now();
             return cachedDb;
           }
-          // Key does not exist yet in Redis: seed initial state cleanly
           const freshState = createInitialDbState();
           cachedDb = freshState;
           await saveDb(freshState);
           return freshState;
         } catch (ex) {
           lastErr = ex;
-          console.error(`[KV] read attempt ${attempt + 1} failed:`, (ex as Error).message);
-          if (isUpstashPlanLimitError(ex)) {
-            break;
-          }
+          console.error(`[PG] read attempt ${attempt + 1} failed:`, sanitizePgErrorMessage(ex));
           if (attempt === 0) {
-            await new Promise((r) => setTimeout(r, 150));
+            await new Promise((r) => setTimeout(r, 200));
           }
         }
       }
       if (cachedDb) return cachedDb;
-      if (isUpstashPlanLimitError(lastErr)) {
-        throw createStorageError(
-          'La base Redis Upstash a atteint la limite de son plan gratuit (HTTP 403). Crée une nouvelle base Redis gratuite sur Vercel Storage / Upstash (puis redéploie), ou mets à niveau le plan sur Upstash Console.'
-        );
-      }
       throw createStorageError(
-        `Impossible de lire la base de données Redis/KV (${(lastErr as Error)?.message || 'erreur réseau'}). Réessaie dans un instant.`
+        `Impossible de lire la base PostgreSQL (${sanitizePgErrorMessage(lastErr)}). Réessaie dans un instant.`
       );
     }
 
@@ -959,13 +868,13 @@ export async function getDb(options?: { fresh?: boolean }): Promise<DbState> {
 export async function saveDb(state: DbState, options?: { strict?: boolean }): Promise<void> {
   const prevCached = cachedDb;
   cachedDb = state;
-  lastKvFetchAt = Date.now();
-  const kvReady = isKvConfigured();
-  if (!kvReady) {
+  lastDbFetchAt = Date.now();
+  const pgReady = isPostgresConfigured();
+  if (!pgReady) {
     if (options?.strict && isServerlessRuntime()) {
       cachedDb = prevCached;
       throw createStorageError(
-        "Stockage persistant Redis/KV manquant sur cet environnement Vercel. Connecte KV_REST_API_URL et KV_REST_API_TOKEN (ou UPSTASH_REDIS_REST_URL / REDIS_URL) puis redéploie le projet."
+        'Base de données PostgreSQL (Neon) non configurée sur Vercel. Connecte Neon dans Vercel Storage (DATABASE_URL / POSTGRES_URL) puis redéploie.'
       );
     }
     const serialized = JSON.stringify(state);
@@ -974,25 +883,20 @@ export async function saveDb(state: DbState, options?: { strict?: boolean }): Pr
       fs.writeFileSync(tmp, serialized, 'utf-8');
       fs.renameSync(tmp, LOCAL_DB_PATH);
     } catch {
-      // Read-only fs on serverless without KV
+      // Read-only fs on serverless without Postgres
     }
     return;
   }
   try {
-    await kvSet(state);
-    lastKvFetchAt = Date.now();
+    await pgSet(state);
+    lastDbFetchAt = Date.now();
   } catch (ex) {
-    const detail = (ex as Error)?.message || 'erreur réseau';
-    console.error('[KV] save failed:', detail);
+    const detail = sanitizePgErrorMessage(ex);
+    console.error('[PG] save failed:', detail);
     if (options?.strict) {
       cachedDb = prevCached;
-      if (isUpstashPlanLimitError(ex)) {
-        throw createStorageError(
-          'La base Redis Upstash a atteint la limite de son plan gratuit (HTTP 403). Crée une nouvelle base Redis gratuite sur Vercel Storage / Upstash (puis redéploie), ou mets à niveau le plan sur Upstash Console.'
-        );
-      }
       throw createStorageError(
-        `Impossible d'enregistrer les données dans le stockage persistant Redis/KV (${detail}). Vérifie les variables KV_REST_API_URL / KV_REST_API_TOKEN (avec droit d'écriture) sur Vercel.`
+        `Impossible d'enregistrer les données dans PostgreSQL (${detail}). Vérifie la connexion Neon (DATABASE_URL) sur Vercel.`
       );
     }
   }
@@ -1001,7 +905,10 @@ export async function saveDb(state: DbState, options?: { strict?: boolean }): Pr
 export function replaceDbCache(state: DbState): void {
   cachedDb = state;
   cachedDbRev = null;
-  lastKvFetchAt = Date.now();
+  cachedFileB64Map.clear();
+  syncedFileIds.clear();
+  forceFileSyncCleanup = true;
+  lastDbFetchAt = Date.now();
 }
 
 export function nextId(db: DbState, table: string): number {
