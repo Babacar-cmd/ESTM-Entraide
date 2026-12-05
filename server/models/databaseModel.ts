@@ -511,29 +511,63 @@ function resolvePostgresUrl(): string {
     process.env.POSTGRES_URL,
     process.env.POSTGRES_PRISMA_URL,
     process.env.NEON_DATABASE_URL,
+    process.env.STORAGE_DATABASE_URL,
+    process.env.STORAGE_POSTGRES_URL,
+    process.env.STORAGE_URL,
+    process.env.STORAGE_PRISMA_URL,
     process.env.DATABASE_URL_UNPOOLED,
     process.env.POSTGRES_URL_NON_POOLING,
+    process.env.STORAGE_URL_NON_POOLING,
   ];
 
   const dynamicPooled: string[] = [];
+  const dynamicOther: string[] = [];
   const dynamicUnpooled: string[] = [];
   for (const [key, val] of Object.entries(process.env)) {
     if (!val) continue;
-    if (key.endsWith('_DATABASE_URL') || key.endsWith('_POSTGRES_URL')) {
-      if (key.includes('UNPOOLED') || key.includes('NON_POOLING')) {
-        dynamicUnpooled.push(val);
-      } else {
-        dynamicPooled.push(val);
-      }
+    const cleaned = stripEnvQuotes(val);
+    if (!/^postgres(?:ql)?:\/\//i.test(cleaned)) continue;
+    const upperKey = key.toUpperCase();
+    if (upperKey.includes('READ_ONLY') || upperKey.includes('REPLICA')) continue;
+    if (upperKey.includes('UNPOOLED') || upperKey.includes('NON_POOLING') || upperKey.includes('NO_SSL')) {
+      dynamicUnpooled.push(cleaned);
+    } else if (
+      upperKey.endsWith('_DATABASE_URL') ||
+      upperKey.endsWith('_POSTGRES_URL') ||
+      upperKey.endsWith('_URL')
+    ) {
+      dynamicPooled.push(cleaned);
+    } else {
+      dynamicOther.push(cleaned);
     }
   }
 
-  for (const raw of [...directCandidates, ...dynamicPooled, ...dynamicUnpooled]) {
+  for (const raw of [...directCandidates, ...dynamicPooled, ...dynamicOther, ...dynamicUnpooled]) {
     const cleaned = stripEnvQuotes(raw);
     if (cleaned && /^postgres(?:ql)?:\/\//i.test(cleaned)) {
       return cleaned;
     }
   }
+
+  // Fallback: assemble connection URI from granular PGHOST / *_PGHOST variables if present
+  const prefixes = [''];
+  for (const key of Object.keys(process.env)) {
+    const m = key.match(/^([A-Z0-9_]+_)PGHOST$/);
+    if (m && !prefixes.includes(m[1])) {
+      prefixes.push(m[1]);
+    }
+  }
+  for (const prefix of prefixes) {
+    const host = stripEnvQuotes(process.env[`${prefix}PGHOST`]);
+    const user = stripEnvQuotes(process.env[`${prefix}PGUSER`]);
+    const password = stripEnvQuotes(process.env[`${prefix}PGPASSWORD`]);
+    const database = stripEnvQuotes(process.env[`${prefix}PGDATABASE`]);
+    const port = stripEnvQuotes(process.env[`${prefix}PGPORT`]) || '5432';
+    if (host && user && password && database) {
+      return `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}/${encodeURIComponent(database)}?sslmode=require`;
+    }
+  }
+
   return '';
 }
 
