@@ -781,40 +781,38 @@ export function AdminPage({
                               </div>
                             </form>
 
-                            {u.role !== 'admin' && u.role !== 'staff' && (
-                              <form
-                                onSubmit={async (e) => {
-                                  e.preventDefault();
-                                  await userAction(
-                                    u.id,
-                                    { action: 'admin_set_kairos', kairos_id: editKairosId },
-                                    'Identifiant Kairos mis à jour.'
-                                  );
-                                }}
-                                className="estm-card p-3.5 space-y-2"
-                              >
-                                <div className="flex items-center gap-1.5 font-bold text-[var(--ink)]">
-                                  <KeyRound className="h-3.5 w-3.5 text-[var(--blue)]" />
-                                  Identifiant Kairos du compte
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                  <input
-                                    type="text"
-                                    className="estm-input flex-1 min-w-[180px] !py-1.5 !text-xs font-mono"
-                                    value={editKairosId}
-                                    onChange={(e) => setEditKairosId(e.target.value)}
-                                    placeholder="Ex. 202401234"
-                                  />
-                                  <button
-                                    type="submit"
-                                    disabled={userBusy}
-                                    className="rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-3.5 py-1.5 text-xs font-bold hover:border-[var(--blue)] hover:text-[var(--blue)] whitespace-nowrap cursor-pointer"
-                                  >
-                                    Enregistrer Kairos
-                                  </button>
-                                </div>
-                              </form>
-                            )}
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                await userAction(
+                                  u.id,
+                                  { action: 'admin_set_kairos', kairos_id: editKairosId },
+                                  'Identifiant Kairos mis à jour.'
+                                );
+                              }}
+                              className="estm-card p-3.5 space-y-2"
+                            >
+                              <div className="flex items-center gap-1.5 font-bold text-[var(--ink)]">
+                                <KeyRound className="h-3.5 w-3.5 text-[var(--blue)]" />
+                                Identifiant Kairos du compte
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                <input
+                                  type="text"
+                                  className="estm-input flex-1 min-w-[180px] !py-1.5 !text-xs font-mono"
+                                  value={editKairosId}
+                                  onChange={(e) => setEditKairosId(e.target.value)}
+                                  placeholder="Ex. 202401234"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={userBusy}
+                                  className="rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-3.5 py-1.5 text-xs font-bold hover:border-[var(--blue)] hover:text-[var(--blue)] whitespace-nowrap cursor-pointer"
+                                >
+                                  Enregistrer Kairos
+                                </button>
+                              </div>
+                            </form>
                           </div>
 
                           {/* Change Password manually (hacked recovery) */}

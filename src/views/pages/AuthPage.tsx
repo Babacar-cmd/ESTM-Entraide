@@ -189,6 +189,19 @@ export function AuthPage({
                   </div>
                   <div>
                     <label className="mb-1.5 block text-xs font-bold text-[var(--ink)]">
+                      Identifiant Kairos <span className="text-[11px] font-normal text-[var(--ink-3)]">(facultatif)</span>
+                    </label>
+                    <input
+                      className="estm-input font-mono"
+                      type="text"
+                      value={auth.instKairosId}
+                      onChange={(e) => auth.setInstKairosId(e.target.value)}
+                      placeholder="Ex. 3505185"
+                      autoComplete="off"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold text-[var(--ink)]">
                       Mot de passe (8 caractères min.)
                     </label>
                     <input
@@ -245,7 +258,7 @@ export function AuthPage({
                     value={auth.loginKairosId}
                     onChange={(e) => auth.setLoginKairosId(e.target.value)}
                     placeholder="Ex. 202401234"
-                    autoComplete="username"
+                    autoComplete="off"
                   />
                 </div>
 

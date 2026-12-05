@@ -285,6 +285,11 @@ export async function install(req: Request, res: Response): Promise<void> {
     res.status(400).json({ error: pwErr });
     return;
   }
+  const kairosId = normalizeKairosId(req.body?.kairos_id);
+  if (kairosId && kairosId.length < 2) {
+    res.status(400).json({ error: 'Identifiant Kairos invalide (2 caractères minimum).' });
+    return;
+  }
 
   const now = nowSec();
   const pwHash = hashPassword(password);
@@ -306,6 +311,7 @@ export async function install(req: Request, res: Response): Promise<void> {
     journal_poster: 1,
     staff_role: '',
     staff_ok: 1,
+    kairos_id: kairosId,
     created_at: now,
     last_login: now,
   };
@@ -402,7 +408,7 @@ export async function login(req: Request, res: Response): Promise<void> {
   if (user) {
     if (user.role === 'admin' || user.role === 'staff') {
       const expected = normalizeKairosId(user.kairos_id);
-      kairosOk = expected ? inputKairos === expected : inputKairos === '';
+      kairosOk = expected ? inputKairos === expected : true;
     } else {
       const cq = getClassQuotaStatus(db, user.level, user.klass);
       const rosterEntry = cq.by_email_canon.get(canon);

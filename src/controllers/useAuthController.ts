@@ -23,6 +23,7 @@ export function useAuthController({
   // Install state (clean DB setup)
   const [instName, setInstName] = useState('');
   const [instEmail, setInstEmail] = useState('');
+  const [instKairosId, setInstKairosId] = useState('');
   const [instPw, setInstPw] = useState('');
 
   // Login state
@@ -144,7 +145,7 @@ export function useAuthController({
     try {
       const res = await apiFetch<{ ok: boolean; bootstrap?: AppBootstrap }>('/api/install', {
         method: 'POST',
-        body: { name: instName, email: instEmail, password: instPw },
+        body: { name: instName, email: instEmail, kairos_id: instKairosId, password: instPw },
       });
       onToast('Plateforme installée et administrateur créé.');
       await onSuccess(res.bootstrap);
@@ -438,6 +439,8 @@ export function useAuthController({
     setInstName,
     instEmail,
     setInstEmail,
+    instKairosId,
+    setInstKairosId,
     instPw,
     setInstPw,
     email,
