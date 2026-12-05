@@ -596,6 +596,8 @@ const KV_READ_TTL_MS = 1200;
 let cachedDb: DbState | null = null;
 let lastKvFetchAt = 0;
 let loadPromise: Promise<DbState> | null = null;
+let activeChunkMeta: { writeId: string; chunks: number } | null = null;
+let hasPurgedLegacyChunks = false;
 
 async function kvRawGet(key: string): Promise<string | null> {
   const { url, token } = resolveKvConfig();
@@ -631,6 +633,99 @@ async function kvRawSet(key: string, value: string): Promise<void> {
   }
 }
 
+async function kvRawDel(keys: string[]): Promise<number> {
+  if (keys.length === 0) return 0;
+  const { url, token } = resolveKvConfig();
+  if (!url || !token) return 0;
+  let deleted = 0;
+  for (let i = 0; i < keys.length; i += 200) {
+    const batch = keys.slice(i, i + 200);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(['DEL', ...batch]),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { result?: unknown };
+        deleted += Number(json.result || 0);
+      }
+    } catch {
+      // Best-effort cleanup
+    }
+  }
+  return deleted;
+}
+
+async function kvScanKeys(pattern: string): Promise<string[]> {
+  const { url, token } = resolveKvConfig();
+  if (!url || !token) return [];
+  let cursor = '0';
+  const keys: string[] = [];
+  for (let iter = 0; iter < 40; iter++) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(['SCAN', cursor, 'MATCH', pattern, 'COUNT', 1000]),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!res.ok) break;
+      const json = (await res.json()) as { result?: [string | number, string[]] };
+      const pair = json.result;
+      if (!Array.isArray(pair) || pair.length < 2) break;
+      if (Array.isArray(pair[1])) {
+        keys.push(...pair[1]);
+      }
+      cursor = String(pair[0] ?? '0');
+      if (cursor === '0') break;
+    } catch {
+      break;
+    }
+  }
+  return keys;
+}
+
+async function getLiveChunkWriteIdFromKv(): Promise<string | null> {
+  try {
+    const raw = await kvRawGet(KV_KEY);
+    if (!raw) return null;
+    let parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const env = parsed as Record<string, unknown>;
+    if (env.v === 2 && env.encoding === 'gzip-base64-chunks' && typeof env.writeId === 'string') {
+      return env.writeId;
+    }
+    return null;
+  } catch {
+    return activeChunkMeta?.writeId || null;
+  }
+}
+
+async function purgeOrphanedKvChunks(keepWriteId: string | null): Promise<number> {
+  const allChunkKeys = await kvScanKeys(`${KV_KEY}:c:*`);
+  if (allChunkKeys.length === 0) return 0;
+  const keepPrefix = keepWriteId ? `${KV_KEY}:c:${keepWriteId}:` : null;
+  const toDelete = keepPrefix ? allChunkKeys.filter((k) => !k.startsWith(keepPrefix)) : allChunkKeys;
+  if (toDelete.length === 0) return 0;
+  const deleted = await kvRawDel(toDelete);
+  console.log(`[KV] purged ${deleted}/${toDelete.length} orphaned chunk(s)`);
+  return deleted;
+}
+
+function isKvQuotaError(err: unknown): boolean {
+  const msg = String((err as Error)?.message || '');
+  return /quota|capacity|oom|maxmemory|exceeded/i.test(msg);
+}
+
 async function kvGet(): Promise<DbState | null> {
   if (!isKvConfigured()) return null;
   const raw = await kvRawGet(KV_KEY);
@@ -644,6 +739,7 @@ async function kvGet(): Promise<DbState | null> {
 
   const envelope = parsed as Record<string, unknown>;
   if (envelope.v === 2 && envelope.encoding === 'gzip-base64' && typeof envelope.data === 'string') {
+    activeChunkMeta = null;
     const jsonStr = zlib.gunzipSync(Buffer.from(envelope.data, 'base64')).toString('utf-8');
     const state = JSON.parse(jsonStr) as Partial<DbState>;
     return state && Array.isArray(state.users) ? (state as DbState) : null;
@@ -657,6 +753,7 @@ async function kvGet(): Promise<DbState | null> {
     envelope.chunks > 0 &&
     envelope.chunks <= 200
   ) {
+    activeChunkMeta = { writeId: envelope.writeId, chunks: envelope.chunks };
     const parts = new Array<string>(envelope.chunks);
     for (let i = 0; i < envelope.chunks; i += 4) {
       const batch = Array.from({ length: Math.min(4, envelope.chunks - i) }, (_, offset) => i + offset);
@@ -681,34 +778,80 @@ async function kvGet(): Promise<DbState | null> {
   return parsed as DbState;
 }
 
-async function kvSet(state: DbState): Promise<void> {
-  if (!isKvConfigured()) return;
+async function writeKvSnapshot(state: DbState): Promise<void> {
+  const prevMeta = activeChunkMeta;
   const serialized = JSON.stringify(state);
-  const gzB64 = zlib.gzipSync(Buffer.from(serialized, 'utf-8'), { level: 1 }).toString('base64');
+  const gzB64 = zlib.gzipSync(Buffer.from(serialized, 'utf-8'), { level: 4 }).toString('base64');
 
   if (gzB64.length <= KV_CHUNK_CHARS) {
     await kvRawSet(
       KV_KEY,
       JSON.stringify({ v: 2, encoding: 'gzip-base64', data: gzB64 })
     );
+    activeChunkMeta = null;
+    if (prevMeta) {
+      await kvRawDel(
+        Array.from({ length: prevMeta.chunks }, (_, idx) => `${KV_KEY}:c:${prevMeta.writeId}:${idx}`)
+      );
+    }
     return;
   }
 
   const writeId = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
   const totalChunks = Math.ceil(gzB64.length / KV_CHUNK_CHARS);
-  for (let i = 0; i < totalChunks; i += 3) {
-    const batch = Array.from({ length: Math.min(3, totalChunks - i) }, (_, offset) => i + offset);
-    await Promise.all(
-      batch.map((idx) => {
-        const slice = gzB64.slice(idx * KV_CHUNK_CHARS, (idx + 1) * KV_CHUNK_CHARS);
-        return kvRawSet(`${KV_KEY}:c:${writeId}:${idx}`, slice);
-      })
+  const writtenKeys: string[] = [];
+  try {
+    for (let i = 0; i < totalChunks; i += 3) {
+      const batch = Array.from({ length: Math.min(3, totalChunks - i) }, (_, offset) => i + offset);
+      await Promise.all(
+        batch.map(async (idx) => {
+          const key = `${KV_KEY}:c:${writeId}:${idx}`;
+          const slice = gzB64.slice(idx * KV_CHUNK_CHARS, (idx + 1) * KV_CHUNK_CHARS);
+          await kvRawSet(key, slice);
+          writtenKeys.push(key);
+        })
+      );
+    }
+    await kvRawSet(
+      KV_KEY,
+      JSON.stringify({ v: 2, encoding: 'gzip-base64-chunks', writeId, chunks: totalChunks })
+    );
+  } catch (err) {
+    if (writtenKeys.length > 0) {
+      await kvRawDel(writtenKeys);
+    }
+    throw err;
+  }
+
+  activeChunkMeta = { writeId, chunks: totalChunks };
+  if (prevMeta && prevMeta.writeId !== writeId) {
+    await kvRawDel(
+      Array.from({ length: prevMeta.chunks }, (_, idx) => `${KV_KEY}:c:${prevMeta.writeId}:${idx}`)
     );
   }
-  await kvRawSet(
-    KV_KEY,
-    JSON.stringify({ v: 2, encoding: 'gzip-base64-chunks', writeId, chunks: totalChunks })
-  );
+}
+
+async function kvSet(state: DbState): Promise<void> {
+  if (!isKvConfigured()) return;
+  try {
+    await writeKvSnapshot(state);
+    if (!hasPurgedLegacyChunks) {
+      hasPurgedLegacyChunks = true;
+      await purgeOrphanedKvChunks(activeChunkMeta?.writeId || null);
+    }
+  } catch (err) {
+    if (!isKvQuotaError(err)) {
+      throw err;
+    }
+    const keepWriteId = await getLiveChunkWriteIdFromKv();
+    const deleted = await purgeOrphanedKvChunks(keepWriteId);
+    hasPurgedLegacyChunks = true;
+    if (deleted === 0 && keepWriteId) {
+      // No orphaned chunks left; still attempt single retry after cleanup
+      throw err;
+    }
+    await writeKvSnapshot(state);
+  }
 }
 
 function createStorageError(message: string): Error & { status: number } {
