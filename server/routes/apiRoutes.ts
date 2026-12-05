@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { NextFunction, Request, RequestHandler, Response, Router } from 'express';
 import * as authCtrl from '../controllers/authController.ts';
 import * as homeCtrl from '../controllers/homeController.ts';
 import * as postsCtrl from '../controllers/postsController.ts';
@@ -8,6 +8,24 @@ import * as servicesCtrl from '../controllers/servicesController.ts';
 import * as adminCtrl from '../controllers/adminController.ts';
 
 export const apiRouter = Router();
+
+type RouteMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
+type AsyncRouteHandler = (req: Request, res: Response, next: NextFunction) => unknown;
+
+const wrapAsync = (fn: AsyncRouteHandler): RequestHandler => {
+  return (req, res, next) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+};
+
+for (const method of ['get', 'post', 'put', 'patch', 'delete'] as RouteMethod[]) {
+  const orig = apiRouter[method].bind(apiRouter) as (path: unknown, ...handlers: RequestHandler[]) => Router;
+  const routerRecord = apiRouter as unknown as Record<
+    RouteMethod,
+    (pathArg: unknown, ...handlers: AsyncRouteHandler[]) => Router
+  >;
+  routerRecord[method] = (pathArg, ...handlers) => orig(pathArg, ...handlers.map((h) => wrapAsync(h)));
+}
 
 // Santé, fichiers & bootstrap
 apiRouter.get('/health', authCtrl.health);

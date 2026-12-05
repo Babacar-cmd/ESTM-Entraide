@@ -66,11 +66,12 @@ app.use('/api', apiRouter);
 
 app.use(
   (
-    err: { status?: number; type?: string },
+    err: { status?: number; statusCode?: number; type?: string; message?: string },
     _req: express.Request,
     res: express.Response,
     _next: express.NextFunction
   ) => {
+    if (res.headersSent) return;
     if (err?.type === 'entity.too.large') {
       res.status(413).json({ error: 'Requête ou fichier trop volumineux.' });
       return;
@@ -79,7 +80,18 @@ app.use(
       res.status(400).json({ error: 'Requête invalide.' });
       return;
     }
-    res.status(500).json({ error: 'Erreur interne du serveur.' });
+    const status =
+      typeof err?.status === 'number' && err.status >= 400 && err.status < 600
+        ? err.status
+        : typeof err?.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 600
+          ? err.statusCode
+          : 500;
+    const msg =
+      typeof err?.message === 'string' && err.message.trim()
+        ? err.message.trim()
+        : 'Erreur interne du serveur.';
+    console.error('[API error]', status, msg);
+    res.status(status).json({ error: msg });
   }
 );
 

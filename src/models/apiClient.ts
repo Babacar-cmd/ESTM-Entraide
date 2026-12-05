@@ -53,6 +53,15 @@ export async function apiFetch<T = unknown>(
         413
       );
     }
+    if (res.status === 502 || res.status === 504) {
+      throw new ApiError(
+        String(
+          data.error ||
+            `Le serveur a mis trop de temps à répondre (${res.status}). Vérifie la connexion Redis/KV sur Vercel puis réessaie.`
+        ),
+        res.status
+      );
+    }
     throw new ApiError(String(data.error || `Erreur réseau (${res.status})`), res.status);
   }
   return data as T;

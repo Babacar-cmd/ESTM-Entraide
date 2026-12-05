@@ -602,7 +602,7 @@ async function kvRawGet(key: string): Promise<string | null> {
   if (!url || !token) throw new Error('KV non configuré');
   const res = await fetch(`${url}/get/${encodeURIComponent(key)}`, {
     headers: { Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(5000),
   });
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
@@ -623,7 +623,7 @@ async function kvRawSet(key: string, value: string): Promise<void> {
       'Content-Type': 'text/plain; charset=utf-8',
     },
     body: value,
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
@@ -657,15 +657,19 @@ async function kvGet(): Promise<DbState | null> {
     envelope.chunks > 0 &&
     envelope.chunks <= 200
   ) {
-    const parts = await Promise.all(
-      Array.from({ length: envelope.chunks }, async (_, i) => {
-        const chunk = await kvRawGet(`${KV_KEY}:c:${envelope.writeId}:${i}`);
-        if (chunk === null) {
-          throw new Error(`KV missing chunk ${i} of ${envelope.chunks}`);
-        }
-        return chunk;
-      })
-    );
+    const parts = new Array<string>(envelope.chunks);
+    for (let i = 0; i < envelope.chunks; i += 4) {
+      const batch = Array.from({ length: Math.min(4, envelope.chunks - i) }, (_, offset) => i + offset);
+      await Promise.all(
+        batch.map(async (idx) => {
+          const chunk = await kvRawGet(`${KV_KEY}:c:${envelope.writeId}:${idx}`);
+          if (chunk === null) {
+            throw new Error(`KV missing chunk ${idx} of ${envelope.chunks}`);
+          }
+          parts[idx] = chunk;
+        })
+      );
+    }
     const jsonStr = zlib.gunzipSync(Buffer.from(parts.join(''), 'base64')).toString('utf-8');
     const state = JSON.parse(jsonStr) as Partial<DbState>;
     return state && Array.isArray(state.users) ? (state as DbState) : null;
@@ -692,16 +696,25 @@ async function kvSet(state: DbState): Promise<void> {
 
   const writeId = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
   const totalChunks = Math.ceil(gzB64.length / KV_CHUNK_CHARS);
-  await Promise.all(
-    Array.from({ length: totalChunks }, (_, i) => {
-      const slice = gzB64.slice(i * KV_CHUNK_CHARS, (i + 1) * KV_CHUNK_CHARS);
-      return kvRawSet(`${KV_KEY}:c:${writeId}:${i}`, slice);
-    })
-  );
+  for (let i = 0; i < totalChunks; i += 3) {
+    const batch = Array.from({ length: Math.min(3, totalChunks - i) }, (_, offset) => i + offset);
+    await Promise.all(
+      batch.map((idx) => {
+        const slice = gzB64.slice(idx * KV_CHUNK_CHARS, (idx + 1) * KV_CHUNK_CHARS);
+        return kvRawSet(`${KV_KEY}:c:${writeId}:${idx}`, slice);
+      })
+    );
+  }
   await kvRawSet(
     KV_KEY,
     JSON.stringify({ v: 2, encoding: 'gzip-base64-chunks', writeId, chunks: totalChunks })
   );
+}
+
+function createStorageError(message: string): Error & { status: number } {
+  const err = new Error(message) as Error & { status: number };
+  err.status = 503;
+  return err;
 }
 
 export async function getDb(options?: { fresh?: boolean }): Promise<DbState> {
@@ -732,12 +745,12 @@ export async function getDb(options?: { fresh?: boolean }): Promise<DbState> {
           lastErr = ex;
           console.error(`[KV] read attempt ${attempt + 1} failed:`, (ex as Error).message);
           if (attempt === 0) {
-            await new Promise((r) => setTimeout(r, 250));
+            await new Promise((r) => setTimeout(r, 150));
           }
         }
       }
       if (cachedDb) return cachedDb;
-      throw new Error(
+      throw createStorageError(
         `Impossible de lire la base de données Redis/KV (${(lastErr as Error)?.message || 'erreur réseau'}). Réessaie dans un instant.`
       );
     }
@@ -775,7 +788,7 @@ export async function saveDb(state: DbState, options?: { strict?: boolean }): Pr
   if (!kvReady) {
     if (options?.strict && isServerlessRuntime()) {
       cachedDb = prevCached;
-      throw new Error(
+      throw createStorageError(
         "Stockage persistant Redis/KV manquant sur cet environnement Vercel. Connecte KV_REST_API_URL et KV_REST_API_TOKEN (ou UPSTASH_REDIS_REST_URL / REDIS_URL) puis redéploie le projet."
       );
     }
@@ -793,11 +806,12 @@ export async function saveDb(state: DbState, options?: { strict?: boolean }): Pr
     await kvSet(state);
     lastKvFetchAt = Date.now();
   } catch (ex) {
-    console.error('[KV] save failed:', (ex as Error).message);
+    const detail = (ex as Error)?.message || 'erreur réseau';
+    console.error('[KV] save failed:', detail);
     if (options?.strict) {
       cachedDb = prevCached;
-      throw new Error(
-        "Impossible d'enregistrer les données dans le stockage persistant (Redis/KV). Vérifie la configuration Vercel Storage."
+      throw createStorageError(
+        `Impossible d'enregistrer les données dans le stockage persistant Redis/KV (${detail}). Vérifie les variables KV_REST_API_URL / KV_REST_API_TOKEN (avec droit d'écriture) sur Vercel.`
       );
     }
   }
