@@ -326,8 +326,6 @@ export function ProfilePage({
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPw, setSavingPw] = useState(false);
   const [savingEmail, setSavingEmail] = useState(false);
-  const needsSchoolEmail =
-    me.role !== 'admin' && !me.email.toLowerCase().endsWith('@gmail.com');
 
   useEffect(() => {
     apiFetch<{ help_ids: number[]; need_ids: number[] }>('/api/profile/subjects')
@@ -402,6 +400,11 @@ export function ProfilePage({
               {promo && (
                 <span className="rounded-md bg-[var(--blue-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--blue)]">
                   {promo.name}
+                </span>
+              )}
+              {me.kairos_id && (
+                <span className="rounded-md border border-[var(--line)] bg-[var(--paper-2)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink-2)]">
+                  Kairos : {me.kairos_id}
                 </span>
               )}
             </div>
@@ -588,37 +591,35 @@ export function ProfilePage({
         </button>
       </form>
 
-      {needsSchoolEmail && (
-        <form onSubmit={changeEmail} noValidate className="estm-card p-5 space-y-3">
-          <h2 className="flex items-center gap-2 font-display text-base font-bold">
-            <Mail className="h-4 w-4 text-[var(--blue)]" /> Mettre à jour mon e-mail
-          </h2>
-          <p className="text-xs text-[var(--ink-2)]">
-            Remplace ton ancienne adresse ({me.email}) par ton adresse @gmail.com autorisée.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              type="email"
-              required
-              className="estm-input"
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-              placeholder="prenom.nom@gmail.com"
-            />
-            <input
-              type="password"
-              required
-              className="estm-input"
-              value={emailPw}
-              onChange={(e) => setEmailPw(e.target.value)}
-              placeholder="Mot de passe actuel"
-            />
-          </div>
-          <button type="submit" disabled={savingEmail} className="estm-btn-primary px-5 py-2 text-sm cursor-pointer disabled:opacity-60">
-            {savingEmail ? 'Mise à jour...' : 'Mettre à jour mon e-mail'}
-          </button>
-        </form>
-      )}
+      <form onSubmit={changeEmail} noValidate className="estm-card p-5 space-y-3">
+        <h2 className="flex items-center gap-2 font-display text-base font-bold">
+          <Mail className="h-4 w-4 text-[var(--blue)]" /> Mettre à jour mon e-mail
+        </h2>
+        <p className="text-xs text-[var(--ink-2)]">
+          Adresse actuelle : <strong>{me.email}</strong>. Saisis une nouvelle adresse e-mail valide{me.role === 'student' || me.role === 'manager' ? ' autorisée pour ta classe' : ''}.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input
+            type="email"
+            required
+            className="estm-input"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            placeholder="prenom.nom@domaine.com"
+          />
+          <input
+            type="password"
+            required
+            className="estm-input"
+            value={emailPw}
+            onChange={(e) => setEmailPw(e.target.value)}
+            placeholder="Mot de passe actuel"
+          />
+        </div>
+        <button type="submit" disabled={savingEmail} className="estm-btn-primary px-5 py-2 text-sm cursor-pointer disabled:opacity-60">
+          {savingEmail ? 'Mise à jour...' : 'Mettre à jour mon e-mail'}
+        </button>
+      </form>
     </div>
   );
 }

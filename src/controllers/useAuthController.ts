@@ -27,6 +27,7 @@ export function useAuthController({
 
   // Login state
   const [email, setEmail] = useState('');
+  const [loginKairosId, setLoginKairosId] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
 
@@ -34,6 +35,7 @@ export function useAuthController({
   const [regKind, setRegKind] = useState<'student' | 'staff'>('student');
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
+  const [regKairosId, setRegKairosId] = useState('');
   const [regPw, setRegPw] = useState('');
   const [regSignupCode, setRegSignupCode] = useState('');
   const [regLevel, setRegLevel] = useState(bootstrap.promotions[0]?.level || 'L1');
@@ -112,16 +114,23 @@ export function useAuthController({
     el.style.setProperty('--my', '45%');
   };
 
-  const GMAIL_REQUIRED_MSG = 'Veuillez saisir une adresse @gmail.com valide (sans alias « + »).';
   const BASIC_EMAIL_MSG = 'Veuillez saisir une adresse e-mail valide.';
+  const GENERIC_LOGIN_MSG = 'Identifiants invalides. Vérifie tes informations et réessaie.';
+  const GENERIC_REGISTER_MSG =
+    'Impossible de valider ton inscription avec ces informations. Vérifie ton adresse e-mail, ton identifiant Kairos et ta classe ou contacte l’administration.';
+
   const isBasicEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
-  const isGmailDomain = (v: string) => {
+  const isValidEmail = (v: string) => {
     const clean = v.trim().toLowerCase();
+    if (!clean || clean.length > 120 || clean.includes('..')) return false;
     const at = clean.indexOf('@');
     if (at <= 0) return false;
     const local = clean.slice(0, at);
-    if (local.includes('+')) return false;
-    return /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?@gmail\.com$/.test(clean) && !clean.includes('..');
+    const domain = clean.slice(at + 1);
+    if ((domain === 'gmail.com' || domain === 'googlemail.com') && local.includes('+')) return false;
+    return /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(
+      clean
+    );
   };
 
   const handleInstall = async (e: React.FormEvent) => {
@@ -157,8 +166,8 @@ export function useAuthController({
     e.preventDefault();
     setErr('');
     setInfo('');
-    if (!isBasicEmail(email)) {
-      setErr(BASIC_EMAIL_MSG);
+    if (!isBasicEmail(email) || !password) {
+      setErr(GENERIC_LOGIN_MSG);
       return;
     }
     setBusy(true);
@@ -170,14 +179,14 @@ export function useAuthController({
         bootstrap?: AppBootstrap;
       }>('/api/auth/login', {
         method: 'POST',
-        body: { email, password, remember },
+        body: { email, kairos_id: loginKairosId, password, remember },
       });
       if (res.require_email_update) {
         setOldEmail(res.email || email);
         setEmailPw(password);
         setNewEmail('');
         setConfirmEmail('');
-        setInfo('Mets à jour ton adresse e-mail avec une adresse @gmail.com valide.');
+        setInfo('Mets à jour ton adresse e-mail avec une adresse valide.');
         setMode('email');
         return;
       }
@@ -198,6 +207,7 @@ export function useAuthController({
       kind: regKind,
       name: regName,
       email: regEmail,
+      kairos_id: regKairosId,
       password: regPw,
       signup_code: regSignupCode,
       promo: promoCode,
@@ -206,23 +216,32 @@ export function useAuthController({
     };
   };
 
+  const validateRegisterClientFields = (): string | null => {
+    if (regName.trim().length < 2) {
+      return 'Indique ton prénom et ton nom.';
+    }
+    if (regPw.length < 8 || !/[a-zA-Z]/.test(regPw) || !/[0-9]/.test(regPw)) {
+      return 'Le mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre.';
+    }
+    if (bootstrap.signup_code_required && !regSignupCode.trim()) {
+      return "Code d'inscription requis.";
+    }
+    if (regKind === 'staff') {
+      if (!isValidEmail(regEmail)) return BASIC_EMAIL_MSG;
+      return null;
+    }
+    if (!isValidEmail(regEmail) || regKairosId.trim().length < 2) {
+      return GENERIC_REGISTER_MSG;
+    }
+    return null;
+  };
+
   const requestRegisterCode = async () => {
     setErr('');
     setInfo('');
-    if (regName.trim().length < 2) {
-      setErr('Indique ton prénom et ton nom.');
-      return;
-    }
-    if (regEmail.includes('+')) {
-      setErr('Les alias avec « + » ne sont pas autorisés sur Gmail.');
-      return;
-    }
-    if (!isGmailDomain(regEmail)) {
-      setErr(GMAIL_REQUIRED_MSG);
-      return;
-    }
-    if (regPw.length < 8 || !/[a-zA-Z]/.test(regPw) || !/[0-9]/.test(regPw)) {
-      setErr('Le mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre.');
+    const fieldErr = validateRegisterClientFields();
+    if (fieldErr) {
+      setErr(fieldErr);
       return;
     }
     setBusy(true);
@@ -238,7 +257,7 @@ export function useAuthController({
         res.message ||
           `Un code à 6 chiffres vient d'être envoyé à ${regEmail.trim().toLowerCase()}. Saisis-le ci-dessous pour finaliser ton inscription.`
       );
-      onToast('Code de vérification envoyé sur Gmail.');
+      onToast('Code de vérification envoyé par e-mail.');
     } catch (ex) {
       setErr((ex as Error).message);
     } finally {
@@ -251,24 +270,9 @@ export function useAuthController({
     setErr('');
     setInfo('');
 
-    if (regName.trim().length < 2) {
-      setErr('Indique ton prénom et ton nom.');
-      return;
-    }
-    if (regEmail.includes('+')) {
-      setErr('Les alias avec « + » ne sont pas autorisés sur Gmail.');
-      return;
-    }
-    if (!isGmailDomain(regEmail)) {
-      setErr(GMAIL_REQUIRED_MSG);
-      return;
-    }
-    if (regPw.length < 8 || !/[a-zA-Z]/.test(regPw) || !/[0-9]/.test(regPw)) {
-      setErr('Le mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre.');
-      return;
-    }
-    if (bootstrap.signup_code_required && !regSignupCode.trim()) {
-      setErr("Code d'inscription requis.");
+    const fieldErr = validateRegisterClientFields();
+    if (fieldErr) {
+      setErr(fieldErr);
       return;
     }
 
@@ -286,7 +290,7 @@ export function useAuthController({
       onToast(
         regKind === 'staff'
           ? 'Demande enregistrée. En attente de validation par l’administrateur.'
-          : 'Adresse autorisée ! Compte en attente de validation par l’administration.'
+          : 'Compte créé ! En attente de validation par l’administration.'
       );
       await onSuccess(res.bootstrap);
     } catch (ex) {
@@ -311,13 +315,14 @@ export function useAuthController({
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr('');
-    if (!isGmailDomain(regEmail)) {
-      setErr(GMAIL_REQUIRED_MSG);
+    const fieldErr = validateRegisterClientFields();
+    if (fieldErr) {
+      setErr(fieldErr);
       return;
     }
     const cleanCode = regVerificationCode.trim();
     if (!/^\d{6}$/.test(cleanCode)) {
-      setErr('Saisis le code de vérification à 6 chiffres reçu dans ta boîte Gmail.');
+      setErr('Saisis le code de vérification à 6 chiffres reçu par e-mail.');
       return;
     }
     setBusy(true);
@@ -358,7 +363,7 @@ export function useAuthController({
       setMode('reset');
       onToast(
         res.mail_sent
-          ? 'Code envoyé par Gmail et administrateur notifié.'
+          ? 'Code envoyé par e-mail et administrateur notifié.'
           : 'Demande transmise à l’administrateur.'
       );
     } catch (ex) {
@@ -393,12 +398,12 @@ export function useAuthController({
   const handleEmailUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr('');
-    if (!isGmailDomain(newEmail)) {
-      setErr(GMAIL_REQUIRED_MSG);
+    if (!isValidEmail(newEmail)) {
+      setErr(BASIC_EMAIL_MSG);
       return;
     }
     if (newEmail.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
-      setErr('Les deux adresses Gmail ne sont pas identiques.');
+      setErr('Les deux adresses e-mail ne sont pas identiques.');
       return;
     }
     setBusy(true);
@@ -407,7 +412,7 @@ export function useAuthController({
         method: 'POST',
         body: { email_old: oldEmail, email_new: newEmail, password: emailPw },
       });
-      onToast('Adresse Gmail mise à jour.');
+      onToast('Adresse e-mail mise à jour.');
       await onSuccess(res.bootstrap);
     } catch (ex) {
       setErr((ex as Error).message);
@@ -437,6 +442,8 @@ export function useAuthController({
     setInstPw,
     email,
     setEmail,
+    loginKairosId,
+    setLoginKairosId,
     password,
     setPassword,
     remember,
@@ -447,6 +454,8 @@ export function useAuthController({
     setRegName,
     regEmail,
     setRegEmail,
+    regKairosId,
+    setRegKairosId,
     regPw,
     setRegPw,
     regSignupCode,

@@ -28,8 +28,14 @@ export interface DbUser {
   staff_ok: number;
   pending_approval?: number;
   min_session_ts?: number;
+  kairos_id?: string;
   created_at: number;
   last_login: number | null;
+}
+
+export interface ClassRosterEntry {
+  email: string;
+  kairos_id: string;
 }
 
 export interface DbStoredFile {
@@ -60,7 +66,14 @@ export interface DbState {
     max_students?: number;
     allowed_emails?: string[];
   }>;
-  classes: Array<{ id: number; promo: string; name: string; sort: number }>;
+  classes: Array<{
+    id: number;
+    promo: string;
+    name: string;
+    sort: number;
+    max_students?: number;
+    roster?: ClassRosterEntry[];
+  }>;
   subjects: Array<{ id: number; name: string; description: string; hue: number; sort: number; level: string }>;
   user_subjects: Array<{ user_id: number; subject_id: number; kind: 'need' | 'help' }>;
   posts: Array<{
@@ -981,6 +994,27 @@ export function normalizeRestoredDbState(candidate: Partial<DbState>): DbState {
       : [],
   }));
 
+  merged.classes = (merged.classes || []).map((c) => {
+    const cleanRoster: ClassRosterEntry[] = [];
+    const seenEmails = new Set<string>();
+    const seenKairos = new Set<string>();
+    for (const entry of Array.isArray(c.roster) ? c.roster : []) {
+      const email = String(entry?.email || '').trim().toLowerCase();
+      const kairos = normalizeKairosId(entry?.kairos_id);
+      if (!email || !kairos) continue;
+      const canon = canonicalEmail(email);
+      if (seenEmails.has(canon) || seenKairos.has(kairos)) continue;
+      seenEmails.add(canon);
+      seenKairos.add(kairos);
+      cleanRoster.push({ email, kairos_id: kairos });
+    }
+    return {
+      ...c,
+      max_students: typeof c.max_students === 'number' && c.max_students > 0 ? Math.floor(c.max_students) : 0,
+      roster: cleanRoster,
+    };
+  });
+
   // Ensure sequential counters are strictly above max existing numeric IDs
   const seqTables: Array<[string, Array<{ id?: number }>]> = [
     ['users', merged.users],
@@ -1098,6 +1132,19 @@ export function hasGmailPlusAlias(email: string): boolean {
   return (domain === 'gmail.com' || domain === 'googlemail.com') && local.includes('+');
 }
 
+export function normalizeKairosId(raw: unknown): string {
+  return String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
+}
+
+export function isValidRosterEmail(email: string): boolean {
+  const norm = email.trim().toLowerCase();
+  if (!norm || norm.length > 120 || norm.includes('..')) return false;
+  if (hasGmailPlusAlias(norm)) return false;
+  return /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(
+    norm
+  );
+}
+
 export function isGmailEmail(email: string): boolean {
   const norm = email.trim().toLowerCase();
   if (hasGmailPlusAlias(norm)) return false;
@@ -1110,25 +1157,101 @@ export function schoolEmailOk(email: string): boolean {
 }
 
 export function allowedAccountEmailOk(email: string): boolean {
-  const norm = email.trim().toLowerCase();
-  return isGmailEmail(norm) || schoolEmailOk(norm) || /^[a-z0-9._%+-]+@estm\.edu\.sn$/.test(norm);
+  return isValidRosterEmail(email);
+}
+
+export function getClassQuotaStatus(db: DbState, promoCode: string, className: string) {
+  const promoClasses = db.classes
+    .filter((c) => c.promo === promoCode)
+    .sort((a, b) => a.sort - b.sort || a.id - b.id);
+  const cls =
+    promoClasses.find((c) => c.name === className) ||
+    (!className && promoClasses.length === 1 ? promoClasses[0] : undefined);
+  const resolvedClassName = cls?.name || className || '';
+  const maxStudents = Math.max(0, Math.floor(Number(cls?.max_students || 0)));
+  const rawRoster = Array.isArray(cls?.roster) ? cls.roster : [];
+  const seenCanon = new Set<string>();
+  const seenKairos = new Set<string>();
+  const roster: ClassRosterEntry[] = [];
+  const byEmailCanon = new Map<string, ClassRosterEntry>();
+  const byKairos = new Map<string, ClassRosterEntry>();
+
+  for (const item of rawRoster) {
+    const email = String(item?.email || '').trim().toLowerCase();
+    const kairos = normalizeKairosId(item?.kairos_id);
+    if (!email || !kairos) continue;
+    const canon = canonicalEmail(email);
+    if (seenCanon.has(canon) || seenKairos.has(kairos)) continue;
+    seenCanon.add(canon);
+    seenKairos.add(kairos);
+    const entry: ClassRosterEntry = { email, kairos_id: kairos };
+    roster.push(entry);
+    byEmailCanon.set(canon, entry);
+    byKairos.set(kairos, entry);
+  }
+
+  const registeredUsers = db.users.filter(
+    (u) =>
+      (u.role === 'student' || u.role === 'manager') &&
+      u.level === promoCode &&
+      (promoClasses.length <= 1 || !resolvedClassName || u.klass === resolvedClassName) &&
+      (u.status === 'active' || u.status === 'suspended')
+  );
+  const registeredCount = registeredUsers.length;
+  const remainingSlots = maxStudents > 0 ? Math.max(0, maxStudents - registeredCount) : 0;
+
+  return {
+    cls,
+    class_name: resolvedClassName,
+    max_students: maxStudents,
+    roster,
+    by_email_canon: byEmailCanon,
+    by_kairos: byKairos,
+    registered_users: registeredUsers,
+    registered_count: registeredCount,
+    remaining_slots: remainingSlots,
+  };
 }
 
 export function getPromoQuotaStatus(db: DbState, promoCode: string) {
   const promo = db.promotions.find((p) => p.code === promoCode);
-  const maxStudents = Math.max(0, Math.floor(Number(promo?.max_students || 0)));
-  const rawAllowed = Array.isArray(promo?.allowed_emails) ? promo.allowed_emails : [];
+  const promoClasses = db.classes
+    .filter((c) => c.promo === promoCode)
+    .sort((a, b) => a.sort - b.sort || a.id - b.id);
+
+  let classMaxSum = 0;
   const seenCanon = new Set<string>();
   const allowedEmails: string[] = [];
-  for (const raw of rawAllowed) {
-    const clean = String(raw || '').trim().toLowerCase();
-    if (!clean) continue;
-    const canon = canonicalEmail(clean);
-    if (!seenCanon.has(canon)) {
-      seenCanon.add(canon);
-      allowedEmails.push(clean);
+
+  for (const c of promoClasses) {
+    const cq = getClassQuotaStatus(db, promoCode, c.name);
+    classMaxSum += cq.max_students;
+    for (const entry of cq.roster) {
+      const canon = canonicalEmail(entry.email);
+      if (!seenCanon.has(canon)) {
+        seenCanon.add(canon);
+        allowedEmails.push(entry.email);
+      }
     }
   }
+
+  // Fallback to legacy promo-level quota/list only if no class has configured quota/roster yet
+  const hasClassConfig = classMaxSum > 0 || allowedEmails.length > 0;
+  let maxStudents = classMaxSum;
+  if (!hasClassConfig) {
+    maxStudents = Math.max(0, Math.floor(Number(promo?.max_students || 0)));
+    const rawAllowed = Array.isArray(promo?.allowed_emails) ? promo.allowed_emails : [];
+    for (const raw of rawAllowed) {
+      const clean = String(raw || '').trim().toLowerCase();
+      if (!clean) continue;
+      const canon = canonicalEmail(clean);
+      if (!seenCanon.has(canon)) {
+        seenCanon.add(canon);
+        allowedEmails.push(clean);
+      }
+    }
+  }
+
   const registeredUsers = db.users.filter(
     (u) =>
       (u.role === 'student' || u.role === 'manager') &&
@@ -1186,5 +1309,12 @@ export function sanitizeUser(u: DbUser) {
     pending_approval: u.pending_approval ? 1 : 0,
     created_at: u.created_at,
     last_login: u.last_login,
+  };
+}
+
+export function sanitizeSelfUser(u: DbUser) {
+  return {
+    ...sanitizeUser(u),
+    kairos_id: u.kairos_id || '',
   };
 }

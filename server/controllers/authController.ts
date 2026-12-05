@@ -6,16 +6,17 @@ import {
   DbUser,
   DESKS,
   DeskType,
+  getClassQuotaStatus,
   getDb,
   getPromoQuotaStatus,
-  hasGmailPlusAlias,
   hashPassword,
-  isGmailEmail,
   isPersistentStorageConfigured,
+  isValidRosterEmail,
   nextId,
+  normalizeKairosId,
   passwordVersion,
   replaceDbCache,
-  sanitizeUser,
+  sanitizeSelfUser,
   saveDb,
   sessionSecret,
   signSessionToken,
@@ -64,8 +65,11 @@ import {
   verifyMicrosoftVerifiedEmailToken,
 } from '../models/microsoftOAuthModel.ts';
 
-const ALLOWED_EMAIL_MSG = 'Veuillez saisir une adresse @gmail.com valide (sans alias « + »).';
+const ALLOWED_EMAIL_MSG = 'Veuillez saisir une adresse e-mail valide (sans alias « + » sur Gmail).';
 const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const GENERIC_LOGIN_ERR = 'Identifiants invalides. Vérifie tes informations et réessaie.';
+const GENERIC_REGISTER_REJECT_MSG =
+  'Impossible de valider ton inscription avec ces informations. Vérifie ton adresse e-mail, ton identifiant Kairos et ta classe ou contacte l’administration.';
 
 export async function health(_req: Request, res: Response): Promise<void> {
   res.json({ ok: true, ts: nowSec() });
@@ -121,12 +125,6 @@ async function buildBootstrapResponse(
       : db.promotions[0]?.code || 'L3';
   const leanView = user ? user.role === 'staff' || (user.role === 'admin' && space === ADM) : false;
 
-  const regCountByPromo: Record<string, number> = {};
-  for (const u of db.users) {
-    if ((u.role === 'student' || u.role === 'manager') && (u.status === 'active' || u.status === 'suspended')) {
-      regCountByPromo[u.level] = (regCountByPromo[u.level] || 0) + 1;
-    }
-  }
   const classesByPromo: Record<string, typeof db.classes> = {};
   for (const c of db.classes) {
     (classesByPromo[c.promo] ||= []).push(c);
@@ -135,18 +133,24 @@ async function buildBootstrapResponse(
   const promotions = [...db.promotions]
     .sort((a, b) => a.sort - b.sort)
     .map((p) => {
-      const maxStudents = Math.max(0, Math.floor(Number(p.max_students || 0)));
-      const rawAllowed = Array.isArray(p.allowed_emails) ? p.allowed_emails : [];
-      const seenCanon = new Set<string>();
-      for (const raw of rawAllowed) {
-        const clean = String(raw || '').trim().toLowerCase();
-        if (clean) seenCanon.add(canonicalEmail(clean));
-      }
-      const regCount = regCountByPromo[p.code] || 0;
-      const classes = (classesByPromo[p.code] || [])
+      const pq = getPromoQuotaStatus(db, p.code);
+      const promoClassObjs = (classesByPromo[p.code] || [])
         .slice()
-        .sort((a, b) => a.sort - b.sort || a.id - b.id)
-        .map((c) => c.name);
+        .sort((a, b) => a.sort - b.sort || a.id - b.id);
+      const classes = promoClassObjs.map((c) => c.name);
+      const class_quotas: Record<
+        string,
+        { max_students: number; registered_count: number; remaining_slots: number | null; roster_count: number }
+      > = {};
+      for (const c of promoClassObjs) {
+        const cq = getClassQuotaStatus(db, p.code, c.name);
+        class_quotas[c.name] = {
+          max_students: cq.max_students,
+          registered_count: cq.registered_count,
+          remaining_slots: cq.max_students > 0 ? cq.remaining_slots : null,
+          roster_count: cq.roster.length,
+        };
+      }
       return {
         code: p.code,
         level: p.level,
@@ -155,10 +159,11 @@ async function buildBootstrapResponse(
         logo: p.logo,
         sort: p.sort,
         classes,
-        max_students: maxStudents,
-        registered_count: regCount,
-        remaining_slots: maxStudents > 0 ? Math.max(0, maxStudents - regCount) : null,
-        roster_count: seenCanon.size,
+        max_students: pq.max_students,
+        registered_count: pq.registered_count,
+        remaining_slots: pq.max_students > 0 ? pq.remaining_slots : null,
+        roster_count: pq.allowed_emails.length,
+        class_quotas,
       };
     });
 
@@ -198,7 +203,7 @@ async function buildBootstrapResponse(
 
   return {
     installed,
-    user: sanitizeUser(user),
+    user: sanitizeSelfUser(user),
     space,
     lean_view: leanView,
     academic_year: db.settings.academic_year || '2025-2026',
@@ -318,7 +323,7 @@ export async function install(req: Request, res: Response): Promise<void> {
   setAppCookie(req, res, 'estm_space', ADM, 30 * 86400);
   res.json({
     ok: true,
-    user: sanitizeUser(admin),
+    user: sanitizeSelfUser(admin),
     bootstrap: await buildBootstrapResponse(req, db, { userOverride: admin, spaceOverride: ADM }),
   });
 }
@@ -383,6 +388,7 @@ export async function login(req: Request, res: Response): Promise<void> {
   }
 
   const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 120);
+  const inputKairos = normalizeKairosId(req.body?.kairos_id);
   const password = String(req.body?.password || '');
   const remember = Boolean(req.body?.remember);
   const isBasicEmail = BASIC_EMAIL_RE.test(email);
@@ -391,15 +397,34 @@ export async function login(req: Request, res: Response): Promise<void> {
   const user = isBasicEmail
     ? db.users.find((u) => canonicalEmail(u.email) === canon)
     : undefined;
-  if (!user || !verifyPassword(password, user.password_hash)) {
+
+  let kairosOk = false;
+  if (user) {
+    if (user.role === 'admin' || user.role === 'staff') {
+      const expected = normalizeKairosId(user.kairos_id);
+      kairosOk = expected ? inputKairos === expected : inputKairos === '';
+    } else {
+      const cq = getClassQuotaStatus(db, user.level, user.klass);
+      const rosterEntry = cq.by_email_canon.get(canon);
+      const expected = rosterEntry ? normalizeKairosId(rosterEntry.kairos_id) : normalizeKairosId(user.kairos_id);
+      if (cq.roster.length > 0 && !rosterEntry) {
+        kairosOk = false;
+      } else if (expected) {
+        kairosOk = inputKairos.length > 0 && inputKairos === expected;
+        if (kairosOk && normalizeKairosId(user.kairos_id) !== expected) {
+          user.kairos_id = expected;
+        }
+      } else {
+        kairosOk = inputKairos === '';
+      }
+    }
+  }
+
+  if (!user || !kairosOk || !verifyPassword(password, user.password_hash)) {
     db.login_attempts.push({ ip, ts: now });
     secLog(db, ip, 'login_fail', `Échec pour ${(email || '?').slice(0, 80)}`);
     await saveDb(db);
-    if (!isBasicEmail) {
-      res.status(401).json({ error: 'Veuillez saisir une adresse e-mail valide.' });
-      return;
-    }
-    res.status(401).json({ error: 'E-mail ou mot de passe incorrect.' });
+    res.status(401).json({ error: GENERIC_LOGIN_ERR });
     return;
   }
 
@@ -428,7 +453,7 @@ export async function login(req: Request, res: Response): Promise<void> {
   setAppCookie(req, res, 'estm_sid', token, remember ? 30 * 86400 : 86400);
   res.json({
     ok: true,
-    user: sanitizeUser(user),
+    user: sanitizeSelfUser(user),
     bootstrap: await buildBootstrapResponse(req, db, { userOverride: user }),
   });
 }
@@ -447,6 +472,7 @@ type ValidatedRegisterInput =
       kind: 'student';
       name: string;
       email: string;
+      kairosId: string;
       password: string;
       promoCode: string;
       promoName: string;
@@ -472,27 +498,23 @@ function validateRegisterInput(db: Awaited<ReturnType<typeof getDb>>, body: Reco
   if (name.length < 2) {
     return { ok: false, status: 400, error: 'Indique ton prénom et ton nom.' };
   }
-  if (hasGmailPlusAlias(email)) {
-    return { ok: false, status: 400, error: 'Les alias avec « + » ne sont pas autorisés sur Gmail.' };
-  }
-  const isGmail = isGmailEmail(email);
-  if (!isGmail) {
-    return { ok: false, status: 400, error: ALLOWED_EMAIL_MSG };
-  }
   const pwErr = validatePassword(password);
   if (pwErr) {
     return { ok: false, status: 400, error: pwErr };
   }
-  const canon = canonicalEmail(email);
-  if (db.users.some((u) => canonicalEmail(u.email) === canon)) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Impossible de créer un compte avec cette adresse. Si tu as déjà un compte, connecte-toi.",
-    };
-  }
 
   if (kind === 'staff') {
+    if (!isValidRosterEmail(email)) {
+      return { ok: false, status: 400, error: ALLOWED_EMAIL_MSG };
+    }
+    const canon = canonicalEmail(email);
+    if (db.users.some((u) => canonicalEmail(u.email) === canon)) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Impossible de créer un compte avec cette adresse. Si tu as déjà un compte, connecte-toi.",
+      };
+    }
     const desk = String(body?.desk || '') as DeskType;
     if (!DESKS[desk]) {
       return { ok: false, status: 400, error: 'Choisis ton pôle (Accueil ou Communication).' };
@@ -506,34 +528,35 @@ function validateRegisterInput(db: Awaited<ReturnType<typeof getDb>>, body: Reco
     return { ok: false, status: 400, error: 'Choisis ta promotion.' };
   }
   const validClasses = formatClassesForPromo(db, promo.code);
-  const klass = String(body?.klass || '');
-  if (validClasses.length > 0 && !validClasses.includes(klass)) {
+  const rawKlass = String(body?.klass || '');
+  if (validClasses.length > 0 && !validClasses.includes(rawKlass)) {
     return { ok: false, status: 400, error: 'Choisis ta classe.' };
   }
+  const klass = rawKlass || validClasses[0] || '';
+  const kairosId = normalizeKairosId(body?.kairos_id);
 
-  if (isGmail) {
-    const quota = getPromoQuotaStatus(db, promo.code);
-    if (quota.max_students <= 0 || quota.allowed_emails.length === 0) {
-      return {
-        ok: false,
-        status: 403,
-        error: `Les inscriptions @gmail.com ne sont pas encore activées pour ${promo.name}. L’administration doit d’abord définir le quota et coller la liste des adresses autorisées.`,
-      };
-    }
-    if (!quota.allowed_canonical_set.has(canon)) {
-      return {
-        ok: false,
-        status: 403,
-        error: `Cette adresse Gmail ne figure pas dans la liste autorisée pour ${promo.name}. Vérifie ta promotion ou contacte ton délégué.`,
-      };
-    }
-    if (quota.remaining_slots <= 0) {
-      return {
-        ok: false,
-        status: 403,
-        error: `Le quota maximum d’étudiants (${quota.max_students}) pour ${promo.name} est déjà atteint.`,
-      };
-    }
+  // Security: verify email format, Kairos ID match in this class roster, class quota, and uniqueness
+  // Return a single generic error without revealing which check failed.
+  if (!isValidRosterEmail(email) || kairosId.length < 2) {
+    return { ok: false, status: 403, error: GENERIC_REGISTER_REJECT_MSG };
+  }
+
+  const canon = canonicalEmail(email);
+  const classQuota = getClassQuotaStatus(db, promo.code, klass);
+  const rosterEntry = classQuota.by_email_canon.get(canon);
+  const emailTaken = db.users.some((u) => canonicalEmail(u.email) === canon);
+  const kairosTaken = db.users.some((u) => normalizeKairosId(u.kairos_id) === kairosId);
+
+  if (
+    classQuota.max_students <= 0 ||
+    classQuota.roster.length === 0 ||
+    classQuota.remaining_slots <= 0 ||
+    !rosterEntry ||
+    normalizeKairosId(rosterEntry.kairos_id) !== kairosId ||
+    emailTaken ||
+    kairosTaken
+  ) {
+    return { ok: false, status: 403, error: GENERIC_REGISTER_REJECT_MSG };
   }
 
   return {
@@ -541,11 +564,12 @@ function validateRegisterInput(db: Awaited<ReturnType<typeof getDb>>, body: Reco
     kind: 'student',
     name,
     email,
+    kairosId,
     password,
     promoCode: promo.code,
     promoName: promo.name,
     filiere: promo.filiere,
-    klass: klass || validClasses[0] || '',
+    klass,
   };
 }
 
@@ -710,11 +734,6 @@ export async function register(req: Request, res: Response): Promise<void> {
 
     verifiedViaEmailCode = true;
     db.email_verifications = db.email_verifications.filter((v) => canonicalEmail(v.email) !== canon);
-  } else if (!isGmailEmail(validated.email)) {
-    res.status(400).json({
-      error: "Utilise une adresse @gmail.com autorisée par ta promotion ou configure la vérification par e-mail.",
-    });
-    return;
   }
 
   const pwHash = hashPassword(validated.password);
@@ -765,13 +784,13 @@ export async function register(req: Request, res: Response): Promise<void> {
     setAppCookie(req, res, 'estm_sid', token, 86400);
     res.json({
       ok: true,
-      user: sanitizeUser(staffUser),
+      user: sanitizeSelfUser(staffUser),
       bootstrap: await buildBootstrapResponse(req, db, { userOverride: staffUser }),
     });
     return;
   }
 
-  // Without SMTP proof of inbox ownership (or when manual approval is forced), hold @gmail.com students in pending approval
+  // Without SMTP proof of inbox ownership (or when manual approval is forced), hold students in pending approval
   const manualApprovalRequired =
     db.settings.require_manual_approval === '1' || (!verifiedViaMicrosoft && !verifiedViaEmailCode);
 
@@ -793,6 +812,7 @@ export async function register(req: Request, res: Response): Promise<void> {
     staff_role: '',
     staff_ok: 1,
     pending_approval: manualApprovalRequired ? 1 : 0,
+    kairos_id: validated.kairosId,
     created_at: now,
     last_login: now,
   };
@@ -805,7 +825,7 @@ export async function register(req: Request, res: Response): Promise<void> {
         ad.id,
         'student_pending',
         'Inscription étudiant à valider',
-        `${validated.name} (${validated.email}) demande l’accès à ${validated.promoName}.`,
+        `${validated.name} (${validated.email} · Kairos ${validated.kairosId}) demande l’accès à ${validated.promoName}${validated.klass ? ` Cl. ${validated.klass}` : ''}.`,
         '/?page=admin'
       );
     }
@@ -815,7 +835,7 @@ export async function register(req: Request, res: Response): Promise<void> {
     db,
     ip,
     'register_student',
-    `${validated.name} (${validated.promoName})${manualApprovalRequired ? ' [en attente validation]' : verifiedViaEmailCode ? ' [code e-mail]' : verifiedViaMicrosoft ? ' [Microsoft]' : ''}`,
+    `${validated.name} (${validated.promoName}${validated.klass ? ` Cl. ${validated.klass}` : ''} · ${validated.kairosId})${manualApprovalRequired ? ' [en attente validation]' : verifiedViaEmailCode ? ' [code e-mail]' : verifiedViaMicrosoft ? ' [Microsoft]' : ''}`,
     uid
   );
   await saveDb(db, { strict: true });
@@ -824,7 +844,7 @@ export async function register(req: Request, res: Response): Promise<void> {
   setAppCookie(req, res, 'estm_sid', token, 30 * 86400);
   res.json({
     ok: true,
-    user: sanitizeUser(stu),
+    user: sanitizeSelfUser(stu),
     bootstrap: await buildBootstrapResponse(req, db, { userOverride: stu }),
   });
 }
@@ -903,8 +923,8 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
             : `${promoName(db, u.level)}${u.klass ? ` Cl. ${u.klass}` : ''}`;
 
       const deliveryInfo = mailSent
-        ? 'E-mail automatique envoyé via Gmail.'
-        : 'Envoi auto indisponible — envoie-lui son code via Gmail.';
+        ? 'E-mail automatique envoyé.'
+        : 'Envoi auto indisponible — envoie-lui son code par e-mail.';
 
       for (const ad of db.users.filter((x) => x.role === 'admin' && x.status === 'active')) {
         notifyUser(
@@ -916,7 +936,7 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
           '/?page=admin&tab=resets'
         );
       }
-      secLog(db, ip, 'forgot_request', `${u.email} [${mailSent ? 'gmail_auto_ok' : 'admin_relais'}]`, u.id);
+      secLog(db, ip, 'forgot_request', `${u.email} [${mailSent ? 'mail_auto_ok' : 'admin_relais'}]`, u.id);
       await saveDb(db, { strict: true });
     }
   }
@@ -925,8 +945,8 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
     ok: true,
     mail_sent: mailSent,
     message: mailSent
-      ? "Un code de réinitialisation à 6 chiffres vient d'être envoyé automatiquement à ton adresse Gmail. L'administration a aussi été notifiée si tu rencontres un problème."
-      : "Ta demande a bien été transmise à l'administrateur, qui peut t'envoyer ton code directement par Gmail.",
+      ? "Un code de réinitialisation à 6 chiffres vient d'être envoyé automatiquement à ton adresse e-mail. L'administration a aussi été notifiée si tu rencontres un problème."
+      : "Ta demande a bien été transmise à l'administrateur, qui peut t'envoyer ton code directement par e-mail.",
   });
 }
 
@@ -983,7 +1003,7 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
   setAppCookie(req, res, 'estm_sid', token, 30 * 86400);
   res.json({
     ok: true,
-    user: sanitizeUser(u),
+    user: sanitizeSelfUser(u),
     bootstrap: await buildBootstrapResponse(req, db, { userOverride: u }),
   });
 }
@@ -1008,16 +1028,19 @@ export async function updateEmail(req: Request, res: Response): Promise<void> {
     res.status(403).json({ error: 'Ce compte n’est pas actif.' });
     return;
   }
-  if (hasGmailPlusAlias(emailNew) || !(u.role === 'admin' ? BASIC_EMAIL_RE.test(emailNew) : isGmailEmail(emailNew))) {
+  if (!isValidRosterEmail(emailNew)) {
     res.status(400).json({ error: ALLOWED_EMAIL_MSG });
     return;
   }
   const newCanon = canonicalEmail(emailNew);
-  if ((u.role === 'student' || u.role === 'manager') && isGmailEmail(emailNew)) {
-    const quota = getPromoQuotaStatus(db, u.level);
-    if (quota.max_students <= 0 || quota.allowed_emails.length === 0 || !quota.allowed_canonical_set.has(newCanon)) {
-      res.status(403).json({ error: "Cette adresse Gmail ne figure pas dans la liste autorisée de ta promotion." });
-      return;
+  if (u.role === 'student' || u.role === 'manager') {
+    const cq = getClassQuotaStatus(db, u.level, u.klass);
+    if (cq.roster.length > 0) {
+      const entry = cq.by_email_canon.get(newCanon);
+      if (!entry || (u.kairos_id && normalizeKairosId(entry.kairos_id) !== normalizeKairosId(u.kairos_id))) {
+        res.status(403).json({ error: 'Impossible de valider cette adresse pour ta classe.' });
+        return;
+      }
     }
   }
   if (db.users.some((x) => x.id !== u.id && canonicalEmail(x.email) === newCanon)) {
@@ -1035,7 +1058,7 @@ export async function updateEmail(req: Request, res: Response): Promise<void> {
   setAppCookie(req, res, 'estm_sid', token, 30 * 86400);
   res.json({
     ok: true,
-    user: sanitizeUser(u),
+    user: sanitizeSelfUser(u),
     bootstrap: await buildBootstrapResponse(req, db, { userOverride: u }),
   });
 }
@@ -1415,6 +1438,6 @@ export async function microsoftAuthComplete(req: Request, res: Response): Promis
     sessionSecret(db)
   );
   setAppCookie(req, res, 'estm_sid', token, 30 * 86400);
-  res.json({ ok: true, user: sanitizeUser(user) });
+  res.json({ ok: true, user: sanitizeSelfUser(user) });
 }
 

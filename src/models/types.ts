@@ -19,6 +19,7 @@ export interface User {
   staff_role: DeskType | '';
   staff_ok: number;
   pending_approval?: number;
+  kairos_id?: string;
   created_at: number;
   last_login: number | null;
 }
@@ -27,6 +28,13 @@ export interface Filiere {
   code: string;
   name: string;
   sort: number;
+}
+
+export interface ClassQuotaSummary {
+  max_students: number;
+  registered_count: number;
+  remaining_slots: number | null;
+  roster_count: number;
 }
 
 export interface Promotion {
@@ -41,6 +49,7 @@ export interface Promotion {
   registered_count?: number;
   remaining_slots?: number | null;
   roster_count?: number;
+  class_quotas?: Record<string, ClassQuotaSummary>;
 }
 
 export interface Subject {

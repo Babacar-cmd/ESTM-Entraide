@@ -25,6 +25,14 @@ import { apiFetch, DESK_LABELS, frDateTime, imageFileToUploadPayload, ROLE_LABEL
 import { buildRestoreRequestPayload } from '../../models/clientSqliteParser';
 import type { AppBootstrap, User } from '../../models/types';
 
+interface ClassRosterInfo {
+  name: string;
+  max_students: number;
+  registered_count: number;
+  remaining_slots: number | null;
+  entries: Array<{ email: string; kairos_id: string; registered: boolean; pending: boolean; user_name: string }>;
+}
+
 interface PromoRosterInfo {
   code: string;
   name: string;
@@ -32,7 +40,8 @@ interface PromoRosterInfo {
   registered_count: number;
   remaining_slots: number | null;
   allowed_emails: string[];
-  entries: Array<{ email: string; registered: boolean; pending: boolean; user_name: string }>;
+  classes?: ClassRosterInfo[];
+  entries: Array<{ email: string; kairos_id?: string; registered: boolean; pending: boolean; user_name: string }>;
 }
 
 interface ResetRow {
@@ -125,6 +134,7 @@ export function AdminPage({
   // Expanded per-user security/recovery drawer
   const [expandedUserId, setExpandedUserId] = useState<number | null>(null);
   const [editEmail, setEditEmail] = useState('');
+  const [editKairosId, setEditKairosId] = useState('');
   const [editPassword, setEditPassword] = useState('');
   const [forcePwChange, setForcePwChange] = useState(true);
   const [editPromo, setEditPromo] = useState('');
@@ -141,14 +151,19 @@ export function AdminPage({
   const [aiOn, setAiOn] = useState(bootstrap.ai_enabled);
   const [aiLimit, setAiLimit] = useState(String(bootstrap.ai_limit));
 
-  // Create promo & Roster
+  // Create promo & Class Roster
   const [pLevel, setPLevel] = useState('L1');
   const [pFiliere, setPFiliere] = useState(bootstrap.filieres[0]?.code || 'GLAR');
   const [pName, setPName] = useState('');
   const [pClasses, setPClasses] = useState('A');
   const [pLogo, setPLogo] = useState<File | null>(null);
   const [editingRosterCode, setEditingRosterCode] = useState<string | null>(null);
+  const [editingRosterClass, setEditingRosterClass] = useState<string>('');
   const [rosterMax, setRosterMax] = useState('45');
+  const [rosterEntries, setRosterEntries] = useState<Array<{ kairos_id: string; email: string }>>([]);
+  const [quickKairos, setQuickKairos] = useState('');
+  const [quickEmail, setQuickEmail] = useState('');
+  const [showBulkPaste, setShowBulkPaste] = useState(false);
   const [rosterText, setRosterText] = useState('');
   const [rosterBusy, setRosterBusy] = useState(false);
   const [editingPromoClassesCode, setEditingPromoClassesCode] = useState<string | null>(null);
@@ -256,6 +271,7 @@ export function AdminPage({
     setExpandedUserId(u.id);
     setConfirmDeleteUserId(null);
     setEditEmail(u.email);
+    setEditKairosId(u.kairos_id || '');
     setEditPassword('');
     setForcePwChange(true);
     setEditPromo(targetPromo);
@@ -279,6 +295,7 @@ export function AdminPage({
     return (
       u.name.toLowerCase().includes(q) ||
       u.email.toLowerCase().includes(q) ||
+      (u.kairos_id || '').toLowerCase().includes(q) ||
       u.level.toLowerCase().includes(q) ||
       (u.klass || '').toLowerCase().includes(q)
     );
@@ -286,11 +303,27 @@ export function AdminPage({
 
   const rosterByCode = new Map((data.promo_rosters || []).map((r) => [r.code, r]));
   const editingRoster = editingRosterCode ? rosterByCode.get(editingRosterCode) : undefined;
-  const openRosterEditor = (code: string) => {
+  const editingClassList = editingRoster?.classes || [];
+  const activeClassRoster =
+    editingClassList.find((c) => c.name === editingRosterClass) || editingClassList[0];
+
+  const loadClassDraft = (cls: ClassRosterInfo | undefined) => {
+    setEditingRosterClass(cls?.name || 'A');
+    setRosterMax(cls && cls.max_students > 0 ? String(cls.max_students) : '');
+    const entries = (cls?.entries || []).map((e) => ({ kairos_id: e.kairos_id, email: e.email }));
+    setRosterEntries(entries);
+    setRosterText(entries.map((e) => `${e.kairos_id}  ${e.email}`).join('\n'));
+    setQuickKairos('');
+    setQuickEmail('');
+    setShowBulkPaste(false);
+  };
+
+  const openRosterEditor = (code: string, className?: string) => {
     const r = rosterByCode.get(code);
     setEditingRosterCode(code);
-    setRosterMax(r && r.max_students > 0 ? String(r.max_students) : '');
-    setRosterText(r ? r.allowed_emails.join('\n') : '');
+    const cls =
+      (className ? r?.classes?.find((c) => c.name === className) : undefined) || r?.classes?.[0];
+    loadClassDraft(cls);
   };
 
   const renderResetCard = (r: ResetRow, showCancel: boolean) => {
@@ -603,7 +636,7 @@ export function AdminPage({
               className="estm-input !py-1.5 !text-xs w-full sm:w-64"
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
-              placeholder="Filtrer par nom, Gmail, promo..."
+              placeholder="Filtrer par nom, e-mail, Kairos, promo..."
             />
           </div>
 
@@ -629,6 +662,11 @@ export function AdminPage({
                           {u.role !== 'staff' && (
                             <span className="rounded-md bg-[var(--blue-soft)] px-2 py-0.5 font-bold text-[var(--blue)]">
                               {u.level} {u.klass}
+                            </span>
+                          )}
+                          {u.kairos_id && (
+                            <span className="rounded-md bg-[var(--paper-2)] px-2 py-0.5 font-mono font-semibold text-[var(--ink-2)]">
+                              Kairos : {u.kairos_id}
                             </span>
                           )}
                           {(u.pending_approval === 1 || (u.role === 'staff' && u.staff_ok === 0)) && (
@@ -708,39 +746,76 @@ export function AdminPage({
                     {isExpanded && (
                       <div className="rounded-2xl border border-[var(--line-2)] bg-[var(--paper-2)]/55 p-4 space-y-4">
                         <div className="grid gap-4 lg:grid-cols-2">
-                          {/* Change Gmail manually */}
-                          <form
-                            onSubmit={async (e) => {
-                              e.preventDefault();
-                              await userAction(u.id, { action: 'admin_set_email', email: editEmail });
-                            }}
-                            className="estm-card p-3.5 space-y-2.5"
-                          >
-                            <div className="flex items-center gap-1.5 font-bold text-[var(--ink)]">
-                              <Mail className="h-3.5 w-3.5 text-[var(--blue)]" />
-                              Modifier l’adresse Gmail du compte
-                            </div>
-                            <p className="text-[11px] text-[var(--ink-3)]">
-                              Utile si l’adresse a été piratée ou mal saisie. Révoque immédiatement les sessions actives.
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                              <input
-                                type="email"
-                                required
-                                className="estm-input flex-1 min-w-[200px] !py-1.5 !text-xs font-mono"
-                                value={editEmail}
-                                onChange={(e) => setEditEmail(e.target.value)}
-                                placeholder="nouvel.etudiant@gmail.com"
-                              />
-                              <button
-                                type="submit"
-                                disabled={userBusy}
-                                className="estm-btn-primary px-3.5 py-1.5 text-xs whitespace-nowrap cursor-pointer"
+                          {/* Change Email & Kairos ID manually */}
+                          <div className="space-y-3">
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                await userAction(u.id, { action: 'admin_set_email', email: editEmail }, 'Adresse e-mail mise à jour.');
+                              }}
+                              className="estm-card p-3.5 space-y-2.5"
+                            >
+                              <div className="flex items-center gap-1.5 font-bold text-[var(--ink)]">
+                                <Mail className="h-3.5 w-3.5 text-[var(--blue)]" />
+                                Modifier l’adresse e-mail du compte
+                              </div>
+                              <p className="text-[11px] text-[var(--ink-3)]">
+                                Utile si l’adresse a été piratée ou mal saisie. Révoque immédiatement les sessions actives.
+                              </p>
+                              <div className="flex flex-wrap gap-2">
+                                <input
+                                  type="email"
+                                  required
+                                  className="estm-input flex-1 min-w-[200px] !py-1.5 !text-xs font-mono"
+                                  value={editEmail}
+                                  onChange={(e) => setEditEmail(e.target.value)}
+                                  placeholder="etudiant@exemple.com"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={userBusy}
+                                  className="estm-btn-primary px-3.5 py-1.5 text-xs whitespace-nowrap cursor-pointer"
+                                >
+                                  Mettre à jour e-mail
+                                </button>
+                              </div>
+                            </form>
+
+                            {u.role !== 'admin' && u.role !== 'staff' && (
+                              <form
+                                onSubmit={async (e) => {
+                                  e.preventDefault();
+                                  await userAction(
+                                    u.id,
+                                    { action: 'admin_set_kairos', kairos_id: editKairosId },
+                                    'Identifiant Kairos mis à jour.'
+                                  );
+                                }}
+                                className="estm-card p-3.5 space-y-2"
                               >
-                                Mettre à jour Gmail
-                              </button>
-                            </div>
-                          </form>
+                                <div className="flex items-center gap-1.5 font-bold text-[var(--ink)]">
+                                  <KeyRound className="h-3.5 w-3.5 text-[var(--blue)]" />
+                                  Identifiant Kairos du compte
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                  <input
+                                    type="text"
+                                    className="estm-input flex-1 min-w-[180px] !py-1.5 !text-xs font-mono"
+                                    value={editKairosId}
+                                    onChange={(e) => setEditKairosId(e.target.value)}
+                                    placeholder="Ex. 202401234"
+                                  />
+                                  <button
+                                    type="submit"
+                                    disabled={userBusy}
+                                    className="rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-3.5 py-1.5 text-xs font-bold hover:border-[var(--blue)] hover:text-[var(--blue)] whitespace-nowrap cursor-pointer"
+                                  >
+                                    Enregistrer Kairos
+                                  </button>
+                                </div>
+                              </form>
+                            )}
+                          </div>
 
                           {/* Change Password manually (hacked recovery) */}
                           <form
@@ -1027,10 +1102,12 @@ export function AdminPage({
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                const klassName = activeClassRoster?.name || editingRosterClass || 'A';
                 setRosterBusy(true);
                 try {
                   const res = await apiFetch<{
                     ok: boolean;
+                    klass: string;
                     saved_count: number;
                     invalid_entries: string[];
                     duplicate_count: number;
@@ -1040,21 +1117,22 @@ export function AdminPage({
                     body: {
                       action: 'set_roster',
                       code: editingRoster.code,
+                      klass: klassName,
                       max_students: Number(rosterMax || 0),
-                      emails_text: rosterText,
+                      entries: rosterEntries,
                     },
                   });
                   const warnParts: string[] = [];
                   if (res.invalid_entries.length > 0) {
-                    warnParts.push(`${res.invalid_entries.length} adresse(s) non-Gmail ignorée(s)`);
+                    warnParts.push(`${res.invalid_entries.length} ligne(s) invalide(s) ignorée(s)`);
                   }
                   if (res.duplicate_count > 0) {
                     warnParts.push(`${res.duplicate_count} doublon(s) retiré(s)`);
                   }
                   onToast(
-                    `${editingRoster.name} : quota ${res.max_students}, ${res.saved_count} Gmail enregistré(s)${warnParts.length ? ` (${warnParts.join(', ')})` : ''}.`
+                    `${editingRoster.name} · Classe ${res.klass} : effectif ${res.max_students}, ${res.saved_count} étudiant(s) enregistré(s)${warnParts.length ? ` (${warnParts.join(', ')})` : ''}.`
                   );
-                  await Promise.all([load(), onRefreshBootstrap()]);
+                  await Promise.all([load(true), onRefreshBootstrap()]);
                 } catch (ex) {
                   onToast((ex as Error).message, 'err');
                 } finally {
@@ -1066,12 +1144,13 @@ export function AdminPage({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-base font-bold">
-                    Quota & adresses @gmail.com autorisées — {editingRoster.name}
+                    Effectif, E-mails & Identifiants Kairos — {editingRoster.name}
+                    {activeClassRoster ? ` · Classe ${activeClassRoster.name}` : ''}
                   </h2>
                   <p className="text-xs text-[var(--ink-2)]">
-                    Inscrits actuels : <strong>{editingRoster.registered_count}</strong> · Quota :{' '}
-                    <strong>{editingRoster.max_students || 'Non défini'}</strong> · Places restantes :{' '}
-                    <strong>{editingRoster.remaining_slots ?? '—'}</strong>
+                    Inscrits actuels : <strong>{activeClassRoster?.registered_count ?? 0}</strong> · Effectif défini :{' '}
+                    <strong>{activeClassRoster?.max_students || 'Non défini'}</strong> · Places restantes :{' '}
+                    <strong>{activeClassRoster?.remaining_slots ?? '—'}</strong>
                   </p>
                 </div>
                 <button
@@ -1083,9 +1162,32 @@ export function AdminPage({
                 </button>
               </div>
 
+              {editingClassList.length >= 2 && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] pb-3">
+                  <span className="text-xs font-bold text-[var(--ink-2)]">Choisir la classe :</span>
+                  {editingClassList.map((cls) => {
+                    const isSelected = cls.name === (activeClassRoster?.name || editingRosterClass);
+                    return (
+                      <button
+                        key={cls.name}
+                        type="button"
+                        onClick={() => loadClassDraft(cls)}
+                        className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-[var(--blue)] text-white'
+                            : 'bg-[var(--paper-2)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        Classe {cls.name} ({cls.entries.length}/{cls.max_students || 0})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="grid gap-4 md:grid-cols-4">
                 <div>
-                  <label className="mb-1 block text-xs font-bold">Nombre max d’étudiants</label>
+                  <label className="mb-1 block text-xs font-bold">Effectif de la classe</label>
                   <input
                     type="number"
                     min={0}
@@ -1096,63 +1198,190 @@ export function AdminPage({
                     placeholder="Ex. 45"
                   />
                   <p className="mt-1 text-[11px] text-[var(--ink-3)]">
-                    Nombre total d’étudiants de la promotion (0 = inscriptions fermées).
+                    Nombre total d’étudiants de cette classe (0 = inscriptions fermées).
                   </p>
                 </div>
-                <div className="md:col-span-3">
-                  <label className="mb-1 block text-xs font-bold">
-                    Adresses @gmail.com autorisées (une par ligne, ou séparées par virgule / espace)
-                  </label>
-                  <textarea
-                    className="estm-input min-h-[140px] font-mono text-xs"
-                    value={rosterText}
-                    onChange={(e) => setRosterText(e.target.value)}
-                    placeholder={'etudiant1@gmail.com\netudiant2@gmail.com\netudiant3@gmail.com'}
-                  />
-                  <p className="mt-1 text-[11px] text-[var(--ink-3)]">
-                    Seules ces adresses @gmail.com pourront s’inscrire dans {editingRoster.name}, dans la limite du quota.
-                  </p>
-                </div>
-              </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button type="submit" disabled={rosterBusy} className="estm-btn-primary px-5 py-2 text-xs cursor-pointer">
-                  {rosterBusy ? 'Enregistrement...' : 'Enregistrer le quota et la liste'}
-                </button>
-                <span className="text-xs text-[var(--ink-3)]">
-                  {rosterText.split(/[\s,;]+/).filter((s) => s.includes('@')).length} adresse(s) détectée(s)
-                </span>
-              </div>
-
-              {editingRoster.entries.length > 0 && (
-                <div className="space-y-1.5 border-t border-[var(--line)] pt-3">
-                  <div className="text-xs font-bold text-[var(--ink-2)]">
-                    Suivi des adresses enregistrées ({editingRoster.entries.length})
+                <div className="md:col-span-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold">
+                      Ajouter un étudiant (Identifiant Kairos + Adresse e-mail)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRosterText(rosterEntries.map((e) => `${e.kairos_id}  ${e.email}`).join('\n'));
+                        setShowBulkPaste((v) => !v);
+                      }}
+                      className="text-[11px] font-bold text-[var(--blue)] hover:underline cursor-pointer"
+                    >
+                      {showBulkPaste ? 'Masquer saisie en bloc' : 'Coller une liste en bloc (Excel / texte)'}
+                    </button>
                   </div>
-                  <div className="max-h-48 overflow-y-auto grid gap-1.5 sm:grid-cols-2">
-                    {editingRoster.entries.map((entry) => (
-                      <div key={entry.email} className="estm-card-soft flex items-center justify-between gap-2 px-3 py-1.5 text-xs">
-                        <span className="font-mono truncate">{entry.email}</span>
-                        {entry.registered ? (
-                          entry.pending ? (
-                            <span className="shrink-0 rounded bg-[var(--gold-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--s7)]">
-                              En attente
-                            </span>
-                          ) : (
-                            <span className="shrink-0 rounded bg-[var(--ok-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--ok)]">
-                              Inscrit
-                            </span>
-                          )
-                        ) : (
-                          <span className="shrink-0 rounded bg-[var(--paper-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-3)]">
-                            Libre
-                          </span>
-                        )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      className="estm-input !w-44 font-mono text-xs"
+                      value={quickKairos}
+                      onChange={(e) => setQuickKairos(e.target.value)}
+                      placeholder="Identifiant Kairos"
+                    />
+                    <input
+                      type="email"
+                      className="estm-input flex-1 min-w-[210px] font-mono text-xs"
+                      value={quickEmail}
+                      onChange={(e) => setQuickEmail(e.target.value)}
+                      placeholder="etudiant@gmail.com ou autre e-mail"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const k = quickKairos.trim().toUpperCase().replace(/\s+/g, '');
+                        const em = quickEmail.trim().toLowerCase();
+                        if (k.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+                          onToast('Saisis un identifiant Kairos (2 car. min.) et une adresse e-mail valide.', 'err');
+                          return;
+                        }
+                        if (rosterEntries.some((x) => x.kairos_id === k || x.email.toLowerCase() === em)) {
+                          onToast('Cet identifiant Kairos ou cette adresse e-mail est déjà dans la liste.', 'err');
+                          return;
+                        }
+                        setRosterEntries((prev) => [...prev, { kairos_id: k, email: em }]);
+                        setQuickKairos('');
+                        setQuickEmail('');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--blue)] bg-[var(--blue-soft)] px-3.5 py-2 text-xs font-bold text-[var(--blue)] hover:opacity-90 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Ajouter
+                    </button>
+                  </div>
+
+                  {showBulkPaste && (
+                    <div className="rounded-xl border border-[var(--line)] bg-[var(--paper-2)] p-3 space-y-2">
+                      <p className="text-[11px] text-[var(--ink-2)]">
+                        Une ligne par étudiant : <code>IDENTIFIANT_KAIROS  adresse@domaine.com</code> (séparés par espace, tabulation, virgule ou point-virgule).
+                      </p>
+                      <textarea
+                        className="estm-input min-h-[120px] font-mono text-xs"
+                        value={rosterText}
+                        onChange={(e) => setRosterText(e.target.value)}
+                        placeholder={'202400101  awa.diop@gmail.com\n202400102  moussa.ndiaye@estm.edu.sn\n202400103  fatou.fall@outlook.com'}
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next: Array<{ kairos_id: string; email: string }> = [];
+                            const seenE = new Set<string>();
+                            const seenK = new Set<string>();
+                            let bad = 0;
+                            for (const rawLine of rosterText.split(/\r?\n/)) {
+                              const line = rawLine.trim();
+                              if (!line) continue;
+                              const parts = line
+                                .split(/[\s,;|]+/)
+                                .map((s) => s.replace(/^[<"']+|[>"']+$/g, '').trim())
+                                .filter(Boolean);
+                              const emailTok = (parts.find((tok) => tok.includes('@')) || '').toLowerCase();
+                              const kairosTok = (parts.find((tok) => tok.toLowerCase() !== emailTok) || '')
+                                .toUpperCase()
+                                .replace(/\s+/g, '');
+                              if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTok) || kairosTok.length < 2) {
+                                bad += 1;
+                                continue;
+                              }
+                              if (seenE.has(emailTok) || seenK.has(kairosTok)) continue;
+                              seenE.add(emailTok);
+                              seenK.add(kairosTok);
+                              next.push({ kairos_id: kairosTok, email: emailTok });
+                            }
+                            setRosterEntries(next);
+                            setShowBulkPaste(false);
+                            onToast(
+                              `${next.length} étudiant(s) importé(s) dans le tableau${bad > 0 ? ` (${bad} ligne(s) ignorée(s))` : ''}. Pense à enregistrer.`,
+                              next.length > 0 ? 'ok' : 'err'
+                            );
+                          }}
+                          className="rounded-lg bg-[var(--blue)] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                        >
+                          Appliquer au tableau
+                        </button>
                       </div>
-                    ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {rosterEntries.length > 0 && (
+                <div className="space-y-1.5 border-t border-[var(--line)] pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[var(--ink-2)]">
+                    <span>Étudiants enregistrés pour cette classe ({rosterEntries.length})</span>
+                    {Number(rosterMax || 0) > 0 && rosterEntries.length !== Number(rosterMax) && (
+                      <span className="text-[11px] font-semibold text-[var(--s7)]">
+                        {rosterEntries.length} saisie(s) pour un effectif de {rosterMax}
+                      </span>
+                    )}
+                  </div>
+                  <div className="max-h-56 overflow-y-auto grid gap-1.5 sm:grid-cols-2">
+                    {rosterEntries.map((entry, idx) => {
+                      const savedInfo = activeClassRoster?.entries.find(
+                        (e) => e.kairos_id === entry.kairos_id && e.email === entry.email
+                      );
+                      return (
+                        <div
+                          key={`${entry.kairos_id}-${entry.email}`}
+                          className="estm-card-soft flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[10px] font-bold text-[var(--ink-3)] w-5">{idx + 1}.</span>
+                            <span className="shrink-0 rounded bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--blue)]">
+                              {entry.kairos_id}
+                            </span>
+                            <span className="font-mono truncate">{entry.email}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {savedInfo?.registered ? (
+                              savedInfo.pending ? (
+                                <span className="rounded bg-[var(--gold-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--s7)]">
+                                  En attente
+                                </span>
+                              ) : (
+                                <span className="rounded bg-[var(--ok-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--ok)]">
+                                  Inscrit
+                                </span>
+                              )
+                            ) : (
+                              <span className="rounded bg-[var(--paper-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-3)]">
+                                Libre
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRosterEntries((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="text-[var(--bad)] hover:opacity-80 cursor-pointer p-0.5"
+                              title="Retirer cet étudiant"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button type="submit" disabled={rosterBusy} className="estm-btn-primary px-5 py-2 text-xs cursor-pointer">
+                  {rosterBusy ? 'Enregistrement...' : 'Enregistrer l’effectif et la liste'}
+                </button>
+                <span className="text-xs text-[var(--ink-3)]">
+                  {rosterEntries.length} étudiant(s) dans cette classe · Tous domaines e-mail acceptés
+                </span>
+              </div>
             </form>
           )}
 
@@ -1219,7 +1448,6 @@ export function AdminPage({
               const r = rosterByCode.get(p.code);
               const maxStu = r?.max_students ?? p.max_students ?? 0;
               const regStu = r?.registered_count ?? p.registered_count ?? 0;
-              const remStu = maxStu > 0 ? Math.max(0, maxStu - regStu) : null;
               const rosterLen = r?.allowed_emails.length ?? p.roster_count ?? 0;
               const isEditingClasses = editingPromoClassesCode === p.code;
               const isPromoBusy = promoBusyCode === p.code;
@@ -1312,9 +1540,13 @@ export function AdminPage({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--line)] text-[11px]">
                     <span className={maxStu > 0 ? 'font-semibold text-[var(--ink-2)]' : 'font-semibold text-[var(--s7)]'}>
-                      {maxStu > 0
-                        ? `${regStu}/${maxStu} inscrits · ${remStu} rest. · ${rosterLen} e-mail(s)`
-                        : `Quota non défini (${rosterLen} e-mail)`}
+                      {r?.classes && r.classes.length >= 2
+                        ? r.classes
+                            .map((c) => `Cl.${c.name}: ${c.entries.length}/${c.max_students || 0}`)
+                            .join(' · ')
+                        : maxStu > 0
+                          ? `${regStu}/${maxStu} inscrits · ${rosterLen} fiche(s)`
+                          : `Effectif non défini (${rosterLen} fiche)`}
                     </span>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -1336,7 +1568,7 @@ export function AdminPage({
                         onClick={() => openRosterEditor(p.code)}
                         className="rounded-lg bg-[var(--blue-soft)] px-2.5 py-1 font-bold text-[var(--blue)] hover:opacity-90 cursor-pointer"
                       >
-                        Quota & E-mails
+                        Effectif & Kairos
                       </button>
                     </div>
                   </div>
@@ -1500,7 +1732,7 @@ export function AdminPage({
           }}
           className="estm-card p-5 space-y-4 max-w-2xl"
         >
-          <h2 className="font-display text-base font-bold">Inscriptions, Envoi Gmail & Assistant IA</h2>
+          <h2 className="font-display text-base font-bold">Inscriptions, Vérification e-mail (SMTP) & Assistant IA</h2>
 
           <div className="space-y-2.5">
             <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
@@ -1514,7 +1746,7 @@ export function AdminPage({
                 onChange={(e) => setRequireManualApproval(e.target.checked)}
                 className="h-4 w-4 accent-[var(--blue)]"
               />
-              Exiger une validation manuelle administrateur (même avec code Gmail)
+              Exiger une validation manuelle administrateur (même après vérification par e-mail)
             </label>
             <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
               <input
@@ -1529,15 +1761,14 @@ export function AdminPage({
 
           <div className="rounded-xl border border-[var(--line)] bg-[var(--paper-2)] p-3.5 text-xs text-[var(--ink-2)] space-y-1">
             <div>
-              Envoi automatique Gmail (SMTP) :{' '}
+              Envoi automatique des codes par e-mail (SMTP) :{' '}
               <strong className={bootstrap.smtp_enabled ? 'text-[var(--ok)]' : 'text-[var(--s7)]'}>
                 {bootstrap.smtp_enabled ? 'Activé (codes envoyés automatiquement)' : 'Non configuré (fallback manuel admin actif)'}
               </strong>
             </div>
             <p className="text-[11px] text-[var(--ink-3)]">
               Variables serveur : <code>SMTP_HOST=smtp.gmail.com</code>, <code>SMTP_PORT=465</code>,{' '}
-              <code>SMTP_USER</code> (ton Gmail), <code>SMTP_PASS</code> (Mot de passe d’application Google à 16
-              caractères).
+              <code>SMTP_USER</code>, <code>SMTP_PASS</code> (Mot de passe d’application à 16 caractères).
             </p>
           </div>
 

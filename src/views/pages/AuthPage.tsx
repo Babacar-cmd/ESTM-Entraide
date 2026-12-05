@@ -230,8 +230,22 @@ export function AuthPage({
                     required
                     value={auth.email}
                     onChange={(e) => auth.setEmail(e.target.value)}
-                    placeholder="prenom.nom@gmail.com"
+                    placeholder="prenom.nom@exemple.com"
                     autoComplete="email"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold text-[var(--ink)]">
+                    Identifiant Kairos <span className="text-[11px] font-normal text-[var(--ink-3)]">(requis pour les étudiants)</span>
+                  </label>
+                  <input
+                    className="estm-input font-mono"
+                    type="text"
+                    value={auth.loginKairosId}
+                    onChange={(e) => auth.setLoginKairosId(e.target.value)}
+                    placeholder="Ex. 202401234"
+                    autoComplete="username"
                   />
                 </div>
 
@@ -375,14 +389,14 @@ export function AuthPage({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-bold">Adresse Gmail (@gmail.com)</label>
+                      <label className="mb-1 block text-xs font-bold">Adresse e-mail</label>
                       <input
                         className="estm-input"
                         type="email"
                         required
                         value={auth.regEmail}
                         onChange={(e) => auth.setRegEmail(e.target.value)}
-                        placeholder="prenom.nom@gmail.com"
+                        placeholder="prenom.nom@exemple.com"
                       />
                     </div>
                   </div>
@@ -390,13 +404,21 @@ export function AuthPage({
                   {auth.regKind === 'student' ? (
                     (() => {
                       const promoClasses = auth.selectedPromo?.classes || [];
-                      const hasMultipleClasses = promoClasses.length >= 2;
-                      const maxStu = auth.selectedPromo?.max_students || 0;
-                      const remStu = auth.selectedPromo?.remaining_slots ?? null;
-                      const rosterCount = auth.selectedPromo?.roster_count || 0;
                       return (
-                        <div className="space-y-2">
-                          <div className={`grid gap-3 ${hasMultipleClasses ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                        <div className="space-y-2.5">
+                          <div>
+                            <label className="mb-1 block text-xs font-bold">
+                              Identifiant Kairos <span className="text-[var(--bad)]">*</span>
+                            </label>
+                            <input
+                              className="estm-input font-mono"
+                              required
+                              value={auth.regKairosId}
+                              onChange={(e) => auth.setRegKairosId(e.target.value)}
+                              placeholder="Ex. 202401234"
+                            />
+                          </div>
+                          <div className={`grid gap-3 ${promoClasses.length >= 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                             <div>
                               <label className="mb-1 block text-xs font-bold">Niveau</label>
                               <select
@@ -433,7 +455,7 @@ export function AuthPage({
                                 ))}
                               </select>
                             </div>
-                            {hasMultipleClasses && (
+                            {promoClasses.length >= 1 && (
                               <div>
                                 <label className="mb-1 block text-xs font-bold">Classe</label>
                                 <select
@@ -450,23 +472,9 @@ export function AuthPage({
                               </div>
                             )}
                           </div>
-                          {auth.selectedPromo && (
-                            <div
-                              className={`rounded-xl px-3 py-2 text-[11px] font-semibold ${
-                                maxStu <= 0 || rosterCount === 0
-                                  ? 'bg-[var(--gold-soft)] text-[var(--ink-2)]'
-                                  : remStu !== null && remStu > 0
-                                    ? 'bg-[var(--blue-soft)] text-[var(--blue)]'
-                                    : 'bg-[var(--bad-soft)] text-[var(--bad)]'
-                              }`}
-                            >
-                              {maxStu <= 0 || rosterCount === 0
-                                ? `Liste et quota de ${auth.selectedPromo.name} pas encore configurés par l’administration.`
-                                : remStu !== null && remStu > 0
-                                  ? `${auth.selectedPromo.name} : ${remStu} place(s) restante(s) sur ${maxStu} (seules les adresses @gmail.com pré-enregistrées sont acceptées).`
-                                  : `${auth.selectedPromo.name} : quota complet (${maxStu}/${maxStu}).`}
-                            </div>
-                          )}
+                          <div className="rounded-xl bg-[var(--paper-2)] px-3 py-2 text-[11px] font-medium text-[var(--ink-2)]">
+                            Renseigne l’identifiant Kairos, l’adresse e-mail et la classe enregistrés par l’administration.
+                          </div>
                         </div>
                       );
                     })()
@@ -485,8 +493,7 @@ export function AuthPage({
                         ))}
                       </select>
                       <p className="mt-1 text-[11px] text-[var(--ink-3)]">
-                        Les responsables (Accueil & orientation, Communication) s’inscrivent uniquement avec une adresse{' '}
-                        <strong>@gmail.com</strong>, puis attendent la validation de l’administrateur.
+                        Les responsables (Accueil & orientation, Communication) attendent ensuite la validation de l’administrateur.
                       </p>
                     </div>
                   )}
@@ -519,12 +526,11 @@ export function AuthPage({
 
                   {bootstrap.smtp_enabled ? (
                     <p className="text-[11px] text-[var(--ink-3)]">
-                      Un code à 6 chiffres sera envoyé automatiquement à ton adresse <strong>@gmail.com</strong>.
+                      Un code de vérification à 6 chiffres sera envoyé automatiquement à ton adresse e-mail.
                     </p>
                   ) : (
                     <p className="text-[11px] text-[var(--ink-3)]">
-                      Le système vérifie ton adresse <strong>@gmail.com</strong>, puis ton compte sera activé après
-                      validation de l’administrateur.
+                      Le système vérifie tes informations auprès de ta classe, puis ton compte sera activé après validation de l’administrateur.
                     </p>
                   )}
 
@@ -583,7 +589,7 @@ export function AuthPage({
                       placeholder="••••••"
                     />
                     <p className="mt-1.5 text-[11px] text-[var(--ink-3)]">
-                      Vérifie aussi le dossier Courrier indésirable / Spam de ta boîte Gmail. Ce code expire dans
+                      Vérifie aussi le dossier Courrier indésirable / Spam de ta boîte e-mail. Ce code expire dans
                       15 minutes.
                     </p>
                   </div>
@@ -632,9 +638,8 @@ export function AuthPage({
                   </button>
                 </div>
                 <p className="text-sm leading-relaxed text-[var(--ink-2)]">
-                  Indique ton adresse <strong>@gmail.com</strong>. Un code de réinitialisation à 6 chiffres te sera
-                  envoyé automatiquement par Gmail, et l’administrateur recevra une notification pour t’assister en cas
-                  de besoin.
+                  Indique ton adresse e-mail. Un code de réinitialisation à 6 chiffres te sera envoyé automatiquement, et
+                  l’administrateur recevra une notification pour t’assister en cas de besoin.
                 </p>
                 {auth.err && (
                   <div className="rounded-xl bg-[var(--bad-soft)] p-3 text-xs font-semibold text-[var(--bad)]">{auth.err}</div>
@@ -645,7 +650,7 @@ export function AuthPage({
                   required
                   value={auth.forgotEmail}
                   onChange={(e) => auth.setForgotEmail(e.target.value)}
-                  placeholder="prenom.nom@gmail.com"
+                  placeholder="prenom.nom@exemple.com"
                 />
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -690,14 +695,14 @@ export function AuthPage({
                   <div className="rounded-xl bg-[var(--bad-soft)] p-3 text-xs font-semibold text-[var(--bad)]">{auth.err}</div>
                 )}
                 <div>
-                  <label className="mb-1 block text-xs font-bold">Adresse Gmail du compte</label>
+                  <label className="mb-1 block text-xs font-bold">Adresse e-mail du compte</label>
                   <input
                     className="estm-input"
                     type="email"
                     required
                     value={auth.forgotEmail}
                     onChange={(e) => auth.setForgotEmail(e.target.value)}
-                    placeholder="prenom.nom@gmail.com"
+                    placeholder="prenom.nom@exemple.com"
                   />
                 </div>
                 <div>
@@ -757,25 +762,25 @@ export function AuthPage({
                   <input className="estm-input opacity-75" type="email" value={auth.oldEmail} disabled />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold">Nouvelle adresse (@gmail.com)</label>
+                  <label className="mb-1 block text-xs font-bold">Nouvelle adresse e-mail</label>
                   <input
                     className="estm-input"
                     type="email"
                     required
                     value={auth.newEmail}
                     onChange={(e) => auth.setNewEmail(e.target.value)}
-                    placeholder="prenom.nom@gmail.com"
+                    placeholder="prenom.nom@exemple.com"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold">Confirme l’adresse Gmail</label>
+                  <label className="mb-1 block text-xs font-bold">Confirme l’adresse e-mail</label>
                   <input
                     className="estm-input"
                     type="email"
                     required
                     value={auth.confirmEmail}
                     onChange={(e) => auth.setConfirmEmail(e.target.value)}
-                    placeholder="prenom.nom@gmail.com"
+                    placeholder="prenom.nom@exemple.com"
                   />
                 </div>
                 <button type="submit" disabled={auth.busy} className="estm-btn-primary w-full py-2.5 text-sm cursor-pointer">

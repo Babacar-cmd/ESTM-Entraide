@@ -2,16 +2,19 @@ import crypto from 'crypto';
 import type { Request, Response } from 'express';
 import {
   canonicalEmail,
+  ClassRosterEntry,
   DbState,
   DbUser,
+  getClassQuotaStatus,
   getPromoQuotaStatus,
   hashPassword,
   hasGmailPlusAlias,
-  isGmailEmail,
+  isValidRosterEmail,
   LEVELS,
   nextId,
+  normalizeKairosId,
   replaceDbCache,
-  sanitizeUser,
+  sanitizeSelfUser,
   saveDb,
   validatePassword,
   verifyPassword,
@@ -39,7 +42,7 @@ export async function getAdminOverview(req: Request, res: Response): Promise<voi
     res.status(403).json({ error: 'Réservé aux administrateurs.' });
     return;
   }
-  const users = db.users.map(sanitizeUser);
+  const users = db.users.map(sanitizeSelfUser);
   const now = nowSec();
   db.password_resets = db.password_resets.filter((r) => r.expires_at >= now && r.attempts < 5);
   const resets = db.password_resets.map((r) => {
@@ -80,6 +83,29 @@ export async function getAdminOverview(req: Request, res: Response): Promise<voi
     .sort((a, b) => a.sort - b.sort)
     .map((p) => {
       const q = getPromoQuotaStatus(db, p.code);
+      const promoClasses = db.classes
+        .filter((c) => c.promo === p.code)
+        .sort((a, b) => a.sort - b.sort || a.id - b.id);
+      const classes = promoClasses.map((c) => {
+        const cq = getClassQuotaStatus(db, p.code, c.name);
+        const byCanon = new Map(cq.registered_users.map((ru) => [canonicalEmail(ru.email), ru]));
+        return {
+          name: c.name,
+          max_students: cq.max_students,
+          registered_count: cq.registered_count,
+          remaining_slots: cq.max_students > 0 ? cq.remaining_slots : null,
+          entries: cq.roster.map((entry) => {
+            const ru = byCanon.get(canonicalEmail(entry.email));
+            return {
+              email: entry.email,
+              kairos_id: entry.kairos_id,
+              registered: Boolean(ru),
+              pending: ru?.pending_approval === 1,
+              user_name: ru?.name || '',
+            };
+          }),
+        };
+      });
       const userByCanon = new Map(q.registered_users.map((ru) => [canonicalEmail(ru.email), ru]));
       return {
         code: p.code,
@@ -88,10 +114,12 @@ export async function getAdminOverview(req: Request, res: Response): Promise<voi
         registered_count: q.registered_count,
         remaining_slots: q.max_students > 0 ? q.remaining_slots : null,
         allowed_emails: q.allowed_emails,
+        classes,
         entries: q.allowed_emails.map((em) => {
           const ru = userByCanon.get(canonicalEmail(em));
           return {
             email: em,
+            kairos_id: ru?.kairos_id || '',
             registered: Boolean(ru),
             pending: ru?.pending_approval === 1,
             user_name: ru?.name || '',
@@ -178,16 +206,15 @@ export async function manageAdminUser(req: Request, res: Response): Promise<void
       res.status(400).json({ error: 'Les alias Gmail avec « + » ne sont pas autorisés.' });
       return;
     }
-    const isBasicValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail);
-    if (target.role === 'admin' ? !isBasicValid : !isGmailEmail(newEmail)) {
+    if (!isValidRosterEmail(newEmail)) {
       res.status(400).json({
-        error: 'Seules les adresses @gmail.com valides (sans alias +) sont acceptées pour les étudiants et responsables.',
+        error: 'Adresse e-mail invalide.',
       });
       return;
     }
     const newCanon = canonicalEmail(newEmail);
     if (db.users.some((u) => u.id !== tid && canonicalEmail(u.email) === newCanon)) {
-      res.status(400).json({ error: 'Cette adresse Gmail est déjà utilisée par un autre compte.' });
+      res.status(400).json({ error: 'Cette adresse e-mail est déjà utilisée par un autre compte.' });
       return;
     }
     const oldEmail = target.email;
@@ -199,12 +226,25 @@ export async function manageAdminUser(req: Request, res: Response): Promise<void
         db,
         target.id,
         'security',
-        'Adresse Gmail mise à jour',
+        'Adresse e-mail mise à jour',
         `Un administrateur a mis à jour ton adresse de connexion vers ${newEmail}.`,
         '/?page=profile'
       );
     }
     secLog(db, clientIp(req), 'admin_email_change', `${oldEmail} -> ${newEmail}`, user.id);
+  } else if (action === 'admin_set_kairos') {
+    const nextKairos = normalizeKairosId(req.body?.kairos_id);
+    if (nextKairos && nextKairos.length < 2) {
+      res.status(400).json({ error: 'Identifiant Kairos invalide (2 caractères minimum).' });
+      return;
+    }
+    if (nextKairos && db.users.some((u) => u.id !== tid && normalizeKairosId(u.kairos_id) === nextKairos)) {
+      res.status(400).json({ error: 'Cet identifiant Kairos est déjà attribué à un autre compte.' });
+      return;
+    }
+    const oldKairos = target.kairos_id || '';
+    target.kairos_id = nextKairos;
+    secLog(db, clientIp(req), 'admin_kairos_change', `${target.email}: ${oldKairos || '(vide)'} -> ${nextKairos || '(vide)'}`, user.id);
   } else if (action === 'admin_set_password') {
     const newPw = String(req.body?.password || '');
     const pwErr = validatePassword(newPw);
@@ -346,13 +386,29 @@ export async function manageAdminPromos(req: Request, res: Response): Promise<vo
     }
     if (req.body?.name) p.name = String(req.body.name).trim().slice(0, 80);
     if (typeof req.body?.classes === 'string') {
-      const nextClasses = req.body.classes
-        .split(/[,;&/\s]+/)
-        .map((c: string) => c.trim().toUpperCase().slice(0, 6))
-        .filter(Boolean);
+      const rawClasses: string = req.body.classes;
+      const nextClasses: string[] = Array.from(
+        new Set<string>(
+          rawClasses
+            .split(/[,;&/\s]+/)
+            .map((c: string) => c.trim().toUpperCase().slice(0, 6))
+            .filter(Boolean)
+        )
+      );
+      const prevByName = new Map(
+        db.classes.filter((c) => c.promo === code).map((c) => [c.name, c])
+      );
       db.classes = db.classes.filter((c) => c.promo !== code);
       nextClasses.forEach((cn: string, idx: number) => {
-        db.classes.push({ id: nextId(db, 'classes'), promo: code, name: cn, sort: idx + 1 });
+        const prev = prevByName.get(cn);
+        db.classes.push({
+          id: prev?.id || nextId(db, 'classes'),
+          promo: code,
+          name: cn,
+          sort: idx + 1,
+          max_students: prev?.max_students || 0,
+          roster: prev?.roster || [],
+        });
       });
       for (const u of db.users) {
         if ((u.role === 'student' || u.role === 'manager') && u.level === code) {
@@ -390,52 +446,107 @@ export async function manageAdminPromos(req: Request, res: Response): Promise<vo
       res.status(404).json({ error: 'Promotion introuvable.' });
       return;
     }
+    const promoClasses = db.classes
+      .filter((c) => c.promo === code)
+      .sort((a, b) => a.sort - b.sort || a.id - b.id);
+    if (promoClasses.length === 0) {
+      const defaultCls = { id: nextId(db, 'classes'), promo: code, name: 'A', sort: 1, max_students: 0, roster: [] };
+      db.classes.push(defaultCls);
+      promoClasses.push(defaultCls);
+    }
+    const requestedKlass = String(req.body?.klass || '').trim().toUpperCase();
+    const targetClass =
+      promoClasses.find((c) => c.name === requestedKlass) ||
+      (!requestedKlass ? promoClasses[0] : undefined);
+    if (!targetClass) {
+      res.status(404).json({ error: 'Classe introuvable dans cette promotion.' });
+      return;
+    }
+
     const rawMax = Number(req.body?.max_students ?? 0);
     const maxStudents = Number.isFinite(rawMax) ? Math.max(0, Math.min(1000, Math.floor(rawMax))) : 0;
-    const rawTokens = Array.isArray(req.body?.allowed_emails)
-      ? req.body.allowed_emails.map((x: unknown) => String(x || ''))
-      : String(req.body?.emails_text || '').split(/[\s,;]+/);
 
-    const validEmails: string[] = [];
+    const validRoster: ClassRosterEntry[] = [];
     const invalidEntries: string[] = [];
     const seenCanon = new Set<string>();
+    const seenKairos = new Set<string>();
     let duplicateCount = 0;
 
-    for (const rawTok of rawTokens) {
-      const cleaned = rawTok.replace(/^[<"']+|[>"']+$/g, '').trim().toLowerCase();
-      if (!cleaned) continue;
-      if (hasGmailPlusAlias(cleaned) || !isGmailEmail(cleaned)) {
-        invalidEntries.push(cleaned.slice(0, 80));
+    const rawEntries: Array<{ email: string; kairos_id: string; rawLabel: string }> = [];
+    if (Array.isArray(req.body?.entries)) {
+      for (const item of req.body.entries) {
+        const email = String(item?.email || '').replace(/^[<"']+|[>"']+$/g, '').trim().toLowerCase();
+        const kairos_id = normalizeKairosId(item?.kairos_id);
+        if (!email && !kairos_id) continue;
+        rawEntries.push({ email, kairos_id, rawLabel: `${kairos_id || '?'} ${email || '?'}` });
+      }
+    } else {
+      const lines = String(req.body?.roster_text || '').split(/\r?\n/);
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        const parts = trimmed.split(/[\s,;|]+/).map((s) => s.replace(/^[<"']+|[>"']+$/g, '').trim()).filter(Boolean);
+        const emailTok = parts.find((tok) => tok.includes('@')) || '';
+        const kairosTok = parts.find((tok) => tok !== emailTok) || '';
+        rawEntries.push({
+          email: emailTok.toLowerCase(),
+          kairos_id: normalizeKairosId(kairosTok),
+          rawLabel: trimmed.slice(0, 80),
+        });
+      }
+    }
+
+    for (const item of rawEntries) {
+      if (!isValidRosterEmail(item.email) || item.kairos_id.length < 2) {
+        invalidEntries.push(item.rawLabel);
         continue;
       }
-      const canon = canonicalEmail(cleaned);
-      if (seenCanon.has(canon)) {
+      const canon = canonicalEmail(item.email);
+      if (seenCanon.has(canon) || seenKairos.has(item.kairos_id)) {
         duplicateCount += 1;
         continue;
       }
       seenCanon.add(canon);
-      validEmails.push(cleaned);
+      seenKairos.add(item.kairos_id);
+      validRoster.push({ email: item.email, kairos_id: item.kairos_id });
     }
 
-    p.max_students = maxStudents;
-    p.allowed_emails = validEmails;
+    targetClass.max_students = maxStudents;
+    targetClass.roster = validRoster;
+
+    // Sync kairos_id onto already-registered students of this class matching by email
+    const rosterByCanon = new Map(validRoster.map((e) => [canonicalEmail(e.email), e.kairos_id]));
+    for (const u of db.users) {
+      if (
+        (u.role === 'student' || u.role === 'manager') &&
+        u.level === p.code &&
+        (promoClasses.length <= 1 || u.klass === targetClass.name)
+      ) {
+        const matchedKairos = rosterByCanon.get(canonicalEmail(u.email));
+        if (matchedKairos) {
+          u.kairos_id = matchedKairos;
+        }
+      }
+    }
+
     secLog(
       db,
       clientIp(req),
-      'promo_roster',
-      `${p.code}: quota=${maxStudents}, liste=${validEmails.length}`,
+      'class_roster',
+      `${p.code} Cl.${targetClass.name}: effectif=${maxStudents}, etudiants=${validRoster.length}`,
       user.id
     );
     await saveDb(db, { strict: true });
-    const q = getPromoQuotaStatus(db, p.code);
+    const cq = getClassQuotaStatus(db, p.code, targetClass.name);
     res.json({
       ok: true,
-      saved_count: validEmails.length,
+      klass: targetClass.name,
+      saved_count: validRoster.length,
       invalid_entries: invalidEntries.slice(0, 10),
       duplicate_count: duplicateCount,
-      max_students: q.max_students,
-      registered_count: q.registered_count,
-      remaining_slots: q.max_students > 0 ? q.remaining_slots : null,
+      max_students: cq.max_students,
+      registered_count: cq.registered_count,
+      remaining_slots: cq.max_students > 0 ? cq.remaining_slots : null,
     });
     return;
   }
