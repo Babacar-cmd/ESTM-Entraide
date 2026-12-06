@@ -164,7 +164,8 @@ export function AdminPage({
   const [quickKairos, setQuickKairos] = useState('');
   const [quickEmail, setQuickEmail] = useState('');
   const [showBulkPaste, setShowBulkPaste] = useState(false);
-  const [rosterText, setRosterText] = useState('');
+  const [bulkKairosText, setBulkKairosText] = useState('');
+  const [bulkEmailsText, setBulkEmailsText] = useState('');
   const [rosterBusy, setRosterBusy] = useState(false);
   const [editingPromoClassesCode, setEditingPromoClassesCode] = useState<string | null>(null);
   const [promoClassesDraft, setPromoClassesDraft] = useState('');
@@ -312,7 +313,8 @@ export function AdminPage({
     setRosterMax(cls && cls.max_students > 0 ? String(cls.max_students) : '');
     const entries = (cls?.entries || []).map((e) => ({ kairos_id: e.kairos_id, email: e.email }));
     setRosterEntries(entries);
-    setRosterText(entries.map((e) => `${e.kairos_id}  ${e.email}`).join('\n'));
+    setBulkKairosText(entries.map((e) => e.kairos_id).join('\n'));
+    setBulkEmailsText(entries.map((e) => e.email).join('\n'));
     setQuickKairos('');
     setQuickEmail('');
     setShowBulkPaste(false);
@@ -1208,12 +1210,15 @@ export function AdminPage({
                     <button
                       type="button"
                       onClick={() => {
-                        setRosterText(rosterEntries.map((e) => `${e.kairos_id}  ${e.email}`).join('\n'));
+                        if (!showBulkPaste) {
+                          setBulkKairosText(rosterEntries.map((e) => e.kairos_id).join('\n'));
+                          setBulkEmailsText(rosterEntries.map((e) => e.email).join('\n'));
+                        }
                         setShowBulkPaste((v) => !v);
                       }}
                       className="text-[11px] font-bold text-[var(--blue)] hover:underline cursor-pointer"
                     >
-                      {showBulkPaste ? 'Masquer saisie en bloc' : 'Coller une liste en bloc (Excel / texte)'}
+                      {showBulkPaste ? 'Masquer saisie en bloc' : 'Coller une liste en bloc'}
                     </button>
                   </div>
 
@@ -1255,59 +1260,90 @@ export function AdminPage({
                     </button>
                   </div>
 
-                  {showBulkPaste && (
-                    <div className="rounded-xl border border-[var(--line)] bg-[var(--paper-2)] p-3 space-y-2">
-                      <p className="text-[11px] text-[var(--ink-2)]">
-                        Une ligne par étudiant : <code>IDENTIFIANT_KAIROS  adresse@domaine.com</code> (séparés par espace, tabulation, virgule ou point-virgule).
-                      </p>
-                      <textarea
-                        className="estm-input min-h-[120px] font-mono text-xs"
-                        value={rosterText}
-                        onChange={(e) => setRosterText(e.target.value)}
-                        placeholder={'202400101  awa.diop@gmail.com\n202400102  moussa.ndiaye@estm.edu.sn\n202400103  fatou.fall@outlook.com'}
-                      />
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next: Array<{ kairos_id: string; email: string }> = [];
-                            const seenE = new Set<string>();
-                            const seenK = new Set<string>();
-                            let bad = 0;
-                            for (const rawLine of rosterText.split(/\r?\n/)) {
-                              const line = rawLine.trim();
-                              if (!line) continue;
-                              const parts = line
-                                .split(/[\s,;|]+/)
-                                .map((s) => s.replace(/^[<"']+|[>"']+$/g, '').trim())
-                                .filter(Boolean);
-                              const emailTok = (parts.find((tok) => tok.includes('@')) || '').toLowerCase();
-                              const kairosTok = (parts.find((tok) => tok.toLowerCase() !== emailTok) || '')
-                                .toUpperCase()
-                                .replace(/\s+/g, '');
-                              if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTok) || kairosTok.length < 2) {
-                                bad += 1;
-                                continue;
+                  {showBulkPaste && (() => {
+                    const kairosLines = bulkKairosText
+                      .split(/\r?\n/)
+                      .map((l) => l.trim().toUpperCase().replace(/\s+/g, ''))
+                      .filter(Boolean);
+                    const emailLines = bulkEmailsText
+                      .split(/\r?\n/)
+                      .map((l) => l.replace(/^[<"']+|[>"']+$/g, '').trim().toLowerCase())
+                      .filter(Boolean);
+                    const countMismatch =
+                      (kairosLines.length > 0 || emailLines.length > 0) &&
+                      kairosLines.length !== emailLines.length;
+                    return (
+                      <div className="rounded-xl border border-[var(--line)] bg-[var(--paper-2)] p-3 space-y-2.5">
+                        <p className="text-[11px] text-[var(--ink-2)]">
+                          Colle chaque colonne séparément (1 par ligne, dans le même ordre) : l&apos;identifiant Kairos à gauche et l&apos;adresse e-mail correspondante à droite.
+                        </p>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px] font-bold text-[var(--ink-2)]">
+                              <label>Identifiants Kairos</label>
+                              <span className="font-mono">{kairosLines.length} ligne(s)</span>
+                            </div>
+                            <textarea
+                              className="estm-input min-h-[140px] font-mono text-xs"
+                              value={bulkKairosText}
+                              onChange={(e) => setBulkKairosText(e.target.value)}
+                              placeholder={'202400101\n202400102\n202400103'}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px] font-bold text-[var(--ink-2)]">
+                              <label>Adresses e-mail</label>
+                              <span className="font-mono">{emailLines.length} ligne(s)</span>
+                            </div>
+                            <textarea
+                              className="estm-input min-h-[140px] font-mono text-xs"
+                              value={bulkEmailsText}
+                              onChange={(e) => setBulkEmailsText(e.target.value)}
+                              placeholder={'awa.diop@gmail.com\nmoussa.ndiaye@estm.edu.sn\nfatou.fall@outlook.com'}
+                            />
+                          </div>
+                        </div>
+                        {countMismatch && (
+                          <p className="text-[11px] font-semibold text-[var(--s7)]">
+                            Attention : {kairosLines.length} identifiant(s) Kairos pour {emailLines.length} adresse(s) e-mail — vérifie que chaque ligne correspond bien au même étudiant.
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next: Array<{ kairos_id: string; email: string }> = [];
+                              const seenE = new Set<string>();
+                              const seenK = new Set<string>();
+                              const pairCount = Math.min(kairosLines.length, emailLines.length);
+                              let bad = Math.abs(kairosLines.length - emailLines.length);
+                              for (let i = 0; i < pairCount; i += 1) {
+                                const kTok = kairosLines[i];
+                                const eTok = emailLines[i];
+                                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(eTok) || kTok.length < 2) {
+                                  bad += 1;
+                                  continue;
+                                }
+                                if (seenE.has(eTok) || seenK.has(kTok)) continue;
+                                seenE.add(eTok);
+                                seenK.add(kTok);
+                                next.push({ kairos_id: kTok, email: eTok });
                               }
-                              if (seenE.has(emailTok) || seenK.has(kairosTok)) continue;
-                              seenE.add(emailTok);
-                              seenK.add(kairosTok);
-                              next.push({ kairos_id: kairosTok, email: emailTok });
-                            }
-                            setRosterEntries(next);
-                            setShowBulkPaste(false);
-                            onToast(
-                              `${next.length} étudiant(s) importé(s) dans le tableau${bad > 0 ? ` (${bad} ligne(s) ignorée(s))` : ''}. Pense à enregistrer.`,
-                              next.length > 0 ? 'ok' : 'err'
-                            );
-                          }}
-                          className="rounded-lg bg-[var(--blue)] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
-                        >
-                          Appliquer au tableau
-                        </button>
+                              setRosterEntries(next);
+                              setShowBulkPaste(false);
+                              onToast(
+                                `${next.length} étudiant(s) importé(s) dans le tableau${bad > 0 ? ` (${bad} ligne(s) ignorée(s))` : ''}. Pense à enregistrer.`,
+                                next.length > 0 ? 'ok' : 'err'
+                              );
+                            }}
+                            className="rounded-lg bg-[var(--blue)] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                          >
+                            Appliquer au tableau
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -1430,7 +1466,10 @@ export function AdminPage({
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <input type="file" accept="image/*" onChange={(e) => setPLogo(e.target.files?.[0] || null)} className="text-xs" />
+              <div className="flex flex-wrap items-center gap-2">
+                <input type="file" accept="image/*" onChange={(e) => setPLogo(e.target.files?.[0] || null)} className="text-xs" />
+                <span className="text-[11px] text-[var(--ink-2)]">Logo attribué automatiquement si laissé vide</span>
+              </div>
               <button
                 type="submit"
                 disabled={creatingPromo}

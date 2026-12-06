@@ -14,8 +14,10 @@ import {
   nextId,
   normalizeKairosId,
   replaceDbCache,
+  resolveDefaultPromoLogo,
   sanitizeSelfUser,
   saveDb,
+  sessionSecret,
   validatePassword,
   verifyPassword,
 } from '../models/databaseModel.ts';
@@ -193,7 +195,7 @@ export async function manageAdminUser(req: Request, res: Response): Promise<void
     target.journal_poster = target.journal_poster === 1 ? 0 : 1;
   } else if (action === 'reset_issue') {
     const code = String(crypto.randomInt(100000, 999999));
-    const hash = crypto.createHash('sha256').update(code).digest('hex');
+    const hash = crypto.createHmac('sha256', sessionSecret(db)).update(`pwd:${tid}:${code}`).digest('hex');
     const now = nowSec();
     db.password_resets = db.password_resets.filter((r) => r.user_id !== tid);
     db.password_resets.push({ user_id: tid, code_hash: hash, code_plain: code, attempts: 0, created_at: now, expires_at: now + 3600 });
@@ -372,6 +374,9 @@ export async function manageAdminPromos(req: Request, res: Response): Promise<vo
     }
     const sort = db.promotions.reduce((m, p) => Math.max(m, p.sort), 0) + 1;
     const finalName = name || `${level} ${filiere}${classesInput.length ? ' ' + classesInput.join('&') : ''}`;
+    if (!logoUrl) {
+      logoUrl = resolveDefaultPromoLogo(level, filiere, finalName, code);
+    }
     db.promotions.push({ code, level, filiere, name: finalName, logo: logoUrl, sort });
     classesInput.forEach((cn, idx) => {
       db.classes.push({ id: nextId(db, 'classes'), promo: code, name: cn, sort: idx + 1 });
@@ -429,6 +434,8 @@ export async function manageAdminPromos(req: Request, res: Response): Promise<vo
       db.files = db.files.filter((f) => !(f.owner_type === 'logo' && f.owner_id === code));
       db.files.push(fRes.file);
       p.logo = `/api/files/${fRes.file.id}`;
+    } else if (!p.logo) {
+      p.logo = resolveDefaultPromoLogo(p.level, p.filiere, p.name, p.code);
     }
   } else if (action === 'delete') {
     const code = String(req.body?.code || '');

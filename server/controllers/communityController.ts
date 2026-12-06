@@ -239,12 +239,9 @@ export async function getProfileSubjects(req: Request, res: Response): Promise<v
 }
 
 export async function changePassword(req: Request, res: Response): Promise<void> {
-  const db = await getDb();
-  const user = await resolveSessionUser(req, db);
-  if (!user) {
-    res.status(401).json({ error: 'Connexion requise.' });
-    return;
-  }
+  const ctx = await requireAuth(req, res);
+  if (!ctx) return;
+  const { db, user } = ctx;
   const current = String(req.body?.current || '');
   const nextPw = String(req.body?.password || '');
   if (!verifyPassword(current, user.password_hash)) {
@@ -256,9 +253,10 @@ export async function changePassword(req: Request, res: Response): Promise<void>
     res.status(400).json({ error: err });
     return;
   }
+  const now = nowSec();
   user.password_hash = hashPassword(nextPw);
   user.must_change_password = 0;
-  const now = nowSec();
+  user.min_session_ts = now;
   secLog(db, clientIp(req), 'password_change', 'Changement par utilisateur', user.id);
   await saveDb(db);
 

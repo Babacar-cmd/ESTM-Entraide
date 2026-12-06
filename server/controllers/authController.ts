@@ -64,6 +64,8 @@ import {
   verifyMicrosoftState,
   verifyMicrosoftVerifiedEmailToken,
 } from '../models/microsoftOAuthModel.ts';
+import { isStaffOk } from '../models/domainModel.ts';
+import { canAccessScope } from './roomsAndGroupsController.ts';
 
 const ALLOWED_EMAIL_MSG = 'Veuillez saisir une adresse e-mail valide (sans alias « + » sur Gmail).';
 const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -84,9 +86,23 @@ export async function serveFile(req: Request, res: Response): Promise<void> {
   }
   if (f.owner_type !== 'logo') {
     const user = await resolveSessionUser(req, db);
-    if (!user || (user.role === 'staff' && user.staff_ok !== 1)) {
+    if (!user || user.pending_approval === 1 || (user.role === 'staff' && user.staff_ok !== 1)) {
       res.status(401).send('Authentification requise');
       return;
+    }
+    const space = resolveSpace(db, user, parseCookies(req));
+    if (f.owner_type === 'resource') {
+      const post = db.posts.find((p) => p.id === Number(f.owner_id));
+      if (!post || (post.level !== space && user.role !== 'admin' && !isStaffOk(user))) {
+        res.status(403).send('Accès refusé');
+        return;
+      }
+    } else if (f.owner_type === 'message') {
+      const msg = db.messages.find((m) => m.id === Number(f.owner_id));
+      if (!msg || !canAccessScope(db, user, space, msg.scope)) {
+        res.status(403).send('Accès refusé');
+        return;
+      }
     }
   }
   const buf = Buffer.from(f.data_base64, 'base64');
@@ -891,7 +907,7 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
 
     if (!existingRecent) {
       code = String(crypto.randomInt(100000, 999999));
-      const hash = crypto.createHash('sha256').update(code).digest('hex');
+      const hash = crypto.createHmac('sha256', sessionSecret(db)).update(`pwd:${u.id}:${code}`).digest('hex');
       db.password_resets = db.password_resets.filter((r) => r.user_id !== u.id);
       db.password_resets.push({
         user_id: u.id,
@@ -973,6 +989,10 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
   }
 
   const canon = canonicalEmail(email);
+  if (!checkRateLimit(`reset-email:${canon}`, 8, 15 * 60 * 1000)) {
+    res.status(429).json({ error: 'Trop de tentatives. Réessaie dans quelques minutes.' });
+    return;
+  }
   const u = db.users.find((x) => canonicalEmail(x.email) === canon);
   const reset = u ? db.password_resets.find((r) => r.user_id === u.id) : null;
   const now = nowSec();
@@ -981,8 +1001,10 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
     return;
   }
 
-  const hash = crypto.createHash('sha256').update(code).digest('hex');
-  if (hash !== reset.code_hash) {
+  const hmacHash = crypto.createHmac('sha256', sessionSecret(db)).update(`pwd:${u.id}:${code}`).digest('hex');
+  const legacyHash = crypto.createHash('sha256').update(code).digest('hex');
+  const codeValid = timingSafeHexEqual(hmacHash, reset.code_hash) || timingSafeHexEqual(legacyHash, reset.code_hash);
+  if (!codeValid) {
     reset.attempts += 1;
     if (reset.attempts >= 5) {
       db.password_resets = db.password_resets.filter((r) => r.user_id !== u.id);
@@ -1000,6 +1022,7 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
 
   u.password_hash = hashPassword(password);
   u.must_change_password = 0;
+  u.min_session_ts = now;
   u.last_login = now;
   db.password_resets = db.password_resets.filter((r) => r.user_id !== u.id);
   secLog(db, ip, 'password_reset', `Réinitialisé pour ${u.email}`, u.id);
@@ -1107,7 +1130,18 @@ function renderMicrosoftPopupHtml(options: {
   targetOrigin?: string;
 }): string {
   const safeJson = JSON.stringify(options.payload).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
-  const safeOrigin = options.targetOrigin ? JSON.stringify(options.targetOrigin).replace(/</g, '\\u003c') : "'*'";
+  let validatedOrigin = '';
+  if (options.targetOrigin) {
+    try {
+      const u = new URL(options.targetOrigin);
+      if (u.protocol === 'https:' || u.protocol === 'http:') {
+        validatedOrigin = u.origin;
+      }
+    } catch {
+      validatedOrigin = '';
+    }
+  }
+  const safeOrigin = validatedOrigin ? JSON.stringify(validatedOrigin).replace(/</g, '\\u003c') : 'window.location.origin';
   return `<!doctype html>
 <html lang="fr">
 <head>
@@ -1145,15 +1179,11 @@ function renderMicrosoftPopupHtml(options: {
         localStorage.setItem('estm_ms_oauth_result', JSON.stringify({ ts: Date.now(), nonce: Math.random(), payload: payload }));
       } catch (_) {}
       try {
-        if (window.opener && !window.opener.closed) {
+        if (window.opener && !window.opener.closed && targetOrigin && targetOrigin !== '*') {
           window.opener.postMessage(payload, targetOrigin);
           setTimeout(function () { window.close(); }, ${options.ok ? 250 : 1800});
         }
-      } catch (e) {
-        try {
-          if (window.opener) window.opener.postMessage(payload, '*');
-        } catch (_) {}
-      }
+      } catch (_) {}
     })();
   </script>
 </body>

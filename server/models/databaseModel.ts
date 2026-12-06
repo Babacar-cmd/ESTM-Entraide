@@ -336,6 +336,75 @@ const PRESERVED_PROMOTIONS: Array<{
   { code: 'M2-GEER', level: 'M2', filiere: 'GEER', name: 'M2 GEER', logo: '/assets/aistudio/M2-GEER-dc84d5ea_40d0b7ec.jpg', sort: 19 },
 ];
 
+const FILIERE_LOGO_ALIASES: Record<string, string> = {
+  RT: 'RTC',
+  RESEAU: 'RTC',
+  TELECOM: 'RTC',
+  GL: 'GLAR',
+  INFO: 'GLAR',
+  INFORMATIQUE: 'GLAR',
+  COM: 'CIM',
+  MULTIMEDIA: 'CIM',
+  ELEC: 'GEER',
+  ENERGIE: 'GEER',
+  GEST: 'GESTION',
+  MANAGEMENT: 'GESTION',
+};
+
+export function resolveDefaultPromoLogo(level: string, filiere: string, name?: string, code?: string): string {
+  const normCode = String(code || '').trim().toUpperCase();
+  const normLevel = String(level || '').trim().toUpperCase();
+  const rawFiliere = String(filiere || '').trim().toUpperCase();
+  const canonFiliere = FILIERE_LOGO_ALIASES[rawFiliere] || rawFiliere;
+  const normName = String(name || '').trim().toUpperCase();
+
+  if (normCode) {
+    const byCode = PRESERVED_PROMOTIONS.find((p) => p.code.toUpperCase() === normCode);
+    if (byCode) return byCode.logo;
+  }
+
+  if (normLevel && canonFiliere) {
+    const byExact = PRESERVED_PROMOTIONS.find((p) => p.level === normLevel && p.filiere === canonFiliere);
+    if (byExact) return byExact.logo;
+  }
+
+  if (normName) {
+    for (const [alias, target] of Object.entries(FILIERE_LOGO_ALIASES)) {
+      if (normName.includes(alias) || normName.includes(target)) {
+        const byAliasLevel = PRESERVED_PROMOTIONS.find((p) => p.level === normLevel && p.filiere === target);
+        if (byAliasLevel) return byAliasLevel.logo;
+      }
+    }
+  }
+
+  if (canonFiliere) {
+    const byFiliere = PRESERVED_PROMOTIONS.find((p) => p.filiere === canonFiliere);
+    if (byFiliere) return byFiliere.logo;
+  }
+
+  if (normLevel) {
+    const byLevel = PRESERVED_PROMOTIONS.find((p) => p.level === normLevel);
+    if (byLevel) return byLevel.logo;
+  }
+
+  return '/assets/aistudio/estm-logo_6eb15306.webp';
+}
+
+export function backfillPromoLogos(state: DbState): boolean {
+  let changed = false;
+  if (!Array.isArray(state.promotions)) return false;
+  for (const p of state.promotions) {
+    const validLogo =
+      typeof p.logo === 'string' &&
+      (p.logo.startsWith('/assets/') || p.logo.startsWith('data:') || p.logo.startsWith('/api/files/'));
+    if (!validLogo) {
+      p.logo = resolveDefaultPromoLogo(p.level, p.filiere, p.name, p.code);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 export function createInitialDbState(): DbState {
   const now = Math.floor(Date.now() / 1000);
   const classes: DbState['classes'] = [];
@@ -864,9 +933,13 @@ export async function getDb(options?: { fresh?: boolean }): Promise<DbState> {
         try {
           const loaded = await pgGet();
           if (loaded) {
+            const backfilled = backfillPromoLogos(loaded.state);
             cachedDb = loaded.state;
             cachedDbRev = loaded.rev;
             lastDbFetchAt = Date.now();
+            if (backfilled) {
+              await saveDb(cachedDb);
+            }
             return cachedDb;
           }
           const freshState = createInitialDbState();
@@ -892,7 +965,11 @@ export async function getDb(options?: { fresh?: boolean }): Promise<DbState> {
         const raw = fs.readFileSync(LOCAL_DB_PATH, 'utf-8');
         const parsed = JSON.parse(raw) as DbState;
         if (parsed && Array.isArray(parsed.users)) {
+          const backfilled = backfillPromoLogos(parsed);
           cachedDb = parsed;
+          if (backfilled) {
+            await saveDb(cachedDb);
+          }
           return cachedDb;
         }
       }
@@ -980,14 +1057,13 @@ export function normalizeRestoredDbState(candidate: Partial<DbState>): DbState {
     email_verifications: Array.isArray(candidate.email_verifications) ? candidate.email_verifications : [],
   };
 
-  // Preserve built-in promotion logos if imported promos lack valid /assets/ logos
-  const preservedLogoByCode = new Map(PRESERVED_PROMOTIONS.map((p) => [p.code, p.logo]));
+  // Preserve built-in promotion logos or resolve matching logo if missing
   merged.promotions = (merged.promotions || []).map((p) => ({
     ...p,
     logo:
       p.logo && (p.logo.startsWith('/assets/') || p.logo.startsWith('data:') || p.logo.startsWith('/api/'))
         ? p.logo
-        : preservedLogoByCode.get(p.code) || '',
+        : resolveDefaultPromoLogo(p.level, p.filiere, p.name, p.code),
     max_students: typeof p.max_students === 'number' && p.max_students > 0 ? Math.floor(p.max_students) : 0,
     allowed_emails: Array.isArray(p.allowed_emails)
       ? Array.from(new Set(p.allowed_emails.map((e) => String(e || '').trim().toLowerCase()).filter(Boolean)))

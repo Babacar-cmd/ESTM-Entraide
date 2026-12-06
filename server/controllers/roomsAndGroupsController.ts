@@ -10,7 +10,7 @@ import {
 } from '../models/domainModel.ts';
 import { requireAuth } from '../middleware/authMiddleware.ts';
 
-function canAccessScope(db: DbState, user: DbUser, space: string, scope: string): boolean {
+export function canAccessScope(db: DbState, user: DbUser, space: string, scope: string): boolean {
   if (scope === `promo:${space}`) return true;
   if (scope.startsWith('sub:')) {
     const sid = Number(scope.slice(4));
@@ -21,6 +21,7 @@ function canAccessScope(db: DbState, user: DbUser, space: string, scope: string)
     const gid = Number(scope.slice(4));
     const g = db.workgroups.find((x) => x.id === gid);
     if (!g) return false;
+    if (g.level !== space && user.role !== 'admin') return false;
     return (
       g.visibility === 'open' ||
       user.role === 'admin' ||
@@ -230,10 +231,10 @@ export async function createGroup(req: Request, res: Response): Promise<void> {
 export async function joinGroup(req: Request, res: Response): Promise<void> {
   const ctx = await requireAuth(req, res);
   if (!ctx) return;
-  const { db, user } = ctx;
+  const { db, user, space } = ctx;
   const gid = Number(req.params.id);
   const g = db.workgroups.find((x) => x.id === gid);
-  if (!g) {
+  if (!g || (g.level !== space && user.role !== 'admin')) {
     res.status(404).json({ error: 'Groupe introuvable.' });
     return;
   }
@@ -273,15 +274,20 @@ export async function leaveGroup(req: Request, res: Response): Promise<void> {
 export async function inviteGroup(req: Request, res: Response): Promise<void> {
   const ctx = await requireAuth(req, res);
   if (!ctx) return;
-  const { db, user } = ctx;
+  const { db, user, space } = ctx;
   const gid = Number(req.params.id);
   const g = db.workgroups.find((x) => x.id === gid);
-  if (!g || (g.owner_id !== user.id && user.role !== 'admin' && !db.group_members.some((m) => m.group_id === gid && m.user_id === user.id))) {
+  if (
+    !g ||
+    (g.level !== space && user.role !== 'admin') ||
+    (g.owner_id !== user.id && user.role !== 'admin' && !db.group_members.some((m) => m.group_id === gid && m.user_id === user.id))
+  ) {
     res.status(403).json({ error: 'Non autorisé.' });
     return;
   }
   const uid = Number(req.body?.user_id);
-  if (!uid || db.group_members.some((m) => m.group_id === gid && m.user_id === uid)) {
+  const targetUser = db.users.find((u) => u.id === uid && u.status === 'active' && u.pending_approval !== 1);
+  if (!uid || !targetUser || (targetUser.level !== g.level && user.role !== 'admin') || db.group_members.some((m) => m.group_id === gid && m.user_id === uid)) {
     res.status(400).json({ error: 'Membre déjà présent ou invalide.' });
     return;
   }
@@ -296,8 +302,13 @@ export async function inviteGroup(req: Request, res: Response): Promise<void> {
 export async function createGroupTask(req: Request, res: Response): Promise<void> {
   const ctx = await requireAuth(req, res);
   if (!ctx) return;
-  const { db, user } = ctx;
+  const { db, user, space } = ctx;
   const gid = Number(req.params.id);
+  const grp = db.workgroups.find((x) => x.id === gid);
+  if (!grp || (grp.level !== space && user.role !== 'admin')) {
+    res.status(404).json({ error: 'Groupe introuvable.' });
+    return;
+  }
   if (!db.group_members.some((m) => m.group_id === gid && m.user_id === user.id) && user.role !== 'admin') {
     res.status(403).json({ error: 'Rejoins le groupe pour ajouter des tâches.' });
     return;
@@ -308,9 +319,8 @@ export async function createGroupTask(req: Request, res: Response): Promise<void
     return;
   }
   db.tasks.push({ id: nextId(db, 'tasks'), group_id: gid, text, done: 0, created_at: nowSec() });
-  const grp = db.workgroups.find((x) => x.id === gid);
   const memberIds = db.group_members.filter((m) => m.group_id === gid && m.user_id !== user.id).map((m) => m.user_id);
-  if (grp && memberIds.length > 0) {
+  if (memberIds.length > 0) {
     notifyMerge(db, memberIds, 'group_task', `/?page=groups&id=${gid}`, (n) => [
       n === 1 ? `Nouvelle tâche · ${grp.name}` : `${n} nouvelles tâches · ${grp.name}`,
       `${user.name} : ${text}`,
@@ -323,9 +333,14 @@ export async function createGroupTask(req: Request, res: Response): Promise<void
 export async function toggleGroupTask(req: Request, res: Response): Promise<void> {
   const ctx = await requireAuth(req, res);
   if (!ctx) return;
-  const { db, user } = ctx;
+  const { db, user, space } = ctx;
   const gid = Number(req.params.id);
   const tid = Number(req.params.tid);
+  const grp = db.workgroups.find((x) => x.id === gid);
+  if (!grp || (grp.level !== space && user.role !== 'admin')) {
+    res.status(404).json({ error: 'Groupe introuvable.' });
+    return;
+  }
   if (!db.group_members.some((m) => m.group_id === gid && m.user_id === user.id) && user.role !== 'admin') {
     res.status(403).json({ error: 'Non autorisé.' });
     return;
