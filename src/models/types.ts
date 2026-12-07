@@ -201,7 +201,7 @@ export interface VoteElection {
   voted_count: number;
   blank_count: number | null;
   by_level: Array<{ level: string; total: number; done: number }>;
-  voters_list?: Array<{ name: string; promo: string; klass: string; voted_at: number }>;
+  voters_list?: Array<{ name: string; email?: string; kairos_id?: string; promo: string; klass: string; voted_at: number }>;
 }
 
 export interface GuichetThread {

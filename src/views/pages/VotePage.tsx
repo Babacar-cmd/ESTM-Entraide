@@ -28,6 +28,7 @@ import {
   MAX_VERCEL_FILE_BYTES,
 } from '../../models/apiClient';
 import { ConfirmModal, EmptyState } from '../components/UiPrimitives';
+import { generateVoteReportPdf } from '../../models/votePdfReport';
 import type { AppBootstrap, VoteCandidate, VoteElection } from '../../models/types';
 
 const ENCOURAGEMENT_MESSAGES = [
@@ -351,21 +352,14 @@ export function VotePage({
     }
   };
 
-  const exportCsv = () => {
+  const exportPdf = () => {
     if (!election) return;
-    const rows = [
-      ['Candidat', 'Classe', 'Voix'],
-      ...election.candidates.map((c) => [c.name, c.klass, String(c.votes ?? 0)]),
-      ['Vote blanc', '', String(election.blank_count ?? 0)],
-    ];
-    const csv = rows.map((r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `resultats-vote-estm.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      generateVoteReportPdf(election);
+      onToast('Rapport PDF téléchargé.');
+    } catch {
+      onToast('Impossible de générer le rapport PDF.', 'err');
+    }
   };
 
   if (loading) return <div className="estm-card h-72 animate-pulse" />;
@@ -538,10 +532,10 @@ export function VotePage({
                   </button>
                   <button
                     type="button"
-                    onClick={exportCsv}
+                    onClick={exportPdf}
                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap cursor-pointer"
                   >
-                    <Download className="h-3.5 w-3.5" /> Export CSV
+                    <Download className="h-3.5 w-3.5" /> Export PDF
                   </button>
                 </>
               )}
@@ -563,43 +557,123 @@ export function VotePage({
       {/* Heroic Winner Spotlight after Proclamation */}
       {isProclaimed && primaryWinner && (
         <section aria-label="Proclamation du vainqueur" className="estm-winner-stage p-6 sm:p-10">
+          <div className="estm-winner-spotlight" aria-hidden="true" />
           <div className="estm-winner-rays" aria-hidden="true" />
           <div className="estm-winner-sweep" aria-hidden="true" />
-          <span className="estm-winner-spark" style={{ top: '14%', left: '8%', animationDelay: '0s' }} aria-hidden="true" />
-          <span className="estm-winner-spark" style={{ top: '20%', right: '10%', animationDelay: '0.7s', width: 13, height: 13 }} aria-hidden="true" />
-          <span className="estm-winner-spark" style={{ bottom: '18%', left: '42%', animationDelay: '1.3s', width: 10, height: 10 }} aria-hidden="true" />
-          <span className="estm-winner-spark" style={{ bottom: '22%', right: '16%', animationDelay: '1.9s', width: 12, height: 12 }} aria-hidden="true" />
+          <span className="estm-winner-spark" style={{ top: '12%', left: '7%', animationDelay: '0s' }} aria-hidden="true" />
+          <span className="estm-winner-spark" style={{ top: '18%', right: '9%', animationDelay: '0.6s', width: 14, height: 14 }} aria-hidden="true" />
+          <span className="estm-winner-spark" style={{ top: '52%', left: '34%', animationDelay: '1.1s', width: 10, height: 10 }} aria-hidden="true" />
+          <span className="estm-winner-spark" style={{ bottom: '18%', left: '44%', animationDelay: '1.4s', width: 11, height: 11 }} aria-hidden="true" />
+          <span className="estm-winner-spark" style={{ bottom: '20%', right: '14%', animationDelay: '1.9s', width: 13, height: 13 }} aria-hidden="true" />
+          <span className="estm-winner-ember" style={{ bottom: '14%', left: '12%', animationDelay: '0.2s' }} aria-hidden="true" />
+          <span className="estm-winner-ember" style={{ bottom: '10%', left: '26%', animationDelay: '1.4s' }} aria-hidden="true" />
+          <span className="estm-winner-ember" style={{ bottom: '12%', left: '37%', animationDelay: '2.5s' }} aria-hidden="true" />
+          <span className="estm-winner-ember" style={{ bottom: '16%', right: '22%', animationDelay: '0.9s' }} aria-hidden="true" />
 
           <div className="relative z-10 flex flex-col items-center gap-8 lg:flex-row lg:items-center lg:gap-12">
             {/* Heroic Winner Photo Crest(s) */}
-            <div className="flex flex-wrap items-center justify-center gap-6 shrink-0">
+            <div className="flex flex-wrap items-center justify-center gap-8 shrink-0">
               {winners.map((w) => (
-                <div key={w.id} className="flex flex-col items-center">
-                  <div className="estm-winner-crown mb-2 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#ffe58f] to-[#d98a00] text-[#0f1738] shadow-lg">
+                <div key={w.id} className="estm-winner-hero-float">
+                  <div className="estm-winner-crown mb-3 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#fff0b3] via-[#f3b21b] to-[#c77d00] text-[#0f1738] border border-white/60">
                     <Crown className="h-6 w-6" />
                   </div>
 
                   <div className="estm-winner-crest">
+                    <div className="estm-winner-pulse-wave" aria-hidden="true" />
+                    <div className="estm-winner-pulse-wave estm-winner-pulse-wave-2" aria-hidden="true" />
                     <div className="estm-winner-halo-outer" aria-hidden="true" />
+                    <div className="estm-winner-orbit-outer" aria-hidden="true">
+                      <span className="estm-winner-orb-dot estm-winner-orb-dot-a" />
+                      <span className="estm-winner-orb-dot estm-winner-orb-dot-b" />
+                    </div>
                     <div className="estm-winner-ring-dashed" aria-hidden="true" />
                     <div className="estm-winner-ring" aria-hidden="true" />
+
+                    {/* Golden Laurel Wreath flanking the portrait */}
+                    <svg
+                      viewBox="0 0 64 110"
+                      className="estm-winner-laurel estm-winner-laurel-left h-24 w-14 sm:h-28 sm:w-16"
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient id={`estm-laurel-${w.id}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stopColor="#fff3bd" />
+                          <stop offset="55%" stopColor="#f3b21b" />
+                          <stop offset="100%" stopColor="#b87300" />
+                        </linearGradient>
+                      </defs>
+                      <path
+                        d="M48 98 C24 84, 15 56, 22 18"
+                        fill="none"
+                        stroke={`url(#estm-laurel-${w.id})`}
+                        strokeWidth="2.6"
+                        strokeLinecap="round"
+                      />
+                      <path d="M22 20 C12 24, 10 14, 21 10 C27 14, 26 19, 22 20 Z" fill={`url(#estm-laurel-${w.id})`} />
+                      <path d="M19 36 C8 38, 7 28, 18 25 C25 30, 23 35, 19 36 Z" fill={`url(#estm-laurel-${w.id})`} />
+                      <path d="M19 53 C7 54, 7 44, 19 42 C25 47, 23 52, 19 53 Z" fill={`url(#estm-laurel-${w.id})`} />
+                      <path d="M23 70 C11 70, 12 60, 23 59 C29 64, 27 69, 23 70 Z" fill={`url(#estm-laurel-${w.id})`} />
+                      <path d="M32 85 C20 86, 20 76, 31 74 C37 79, 36 84, 32 85 Z" fill={`url(#estm-laurel-${w.id})`} />
+                      <path d="M44 96 C34 99, 32 90, 42 87 C47 90, 47 95, 44 96 Z" fill={`url(#estm-laurel-${w.id})`} />
+                    </svg>
+                    <svg
+                      viewBox="0 0 64 110"
+                      className="estm-winner-laurel estm-winner-laurel-right h-24 w-14 sm:h-28 sm:w-16"
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient id={`estm-laurel-r-${w.id}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stopColor="#fff3bd" />
+                          <stop offset="55%" stopColor="#f3b21b" />
+                          <stop offset="100%" stopColor="#b87300" />
+                        </linearGradient>
+                      </defs>
+                      <path
+                        d="M48 98 C24 84, 15 56, 22 18"
+                        fill="none"
+                        stroke={`url(#estm-laurel-r-${w.id})`}
+                        strokeWidth="2.6"
+                        strokeLinecap="round"
+                      />
+                      <path d="M22 20 C12 24, 10 14, 21 10 C27 14, 26 19, 22 20 Z" fill={`url(#estm-laurel-r-${w.id})`} />
+                      <path d="M19 36 C8 38, 7 28, 18 25 C25 30, 23 35, 19 36 Z" fill={`url(#estm-laurel-r-${w.id})`} />
+                      <path d="M19 53 C7 54, 7 44, 19 42 C25 47, 23 52, 19 53 Z" fill={`url(#estm-laurel-r-${w.id})`} />
+                      <path d="M23 70 C11 70, 12 60, 23 59 C29 64, 27 69, 23 70 Z" fill={`url(#estm-laurel-r-${w.id})`} />
+                      <path d="M32 85 C20 86, 20 76, 31 74 C37 79, 36 84, 32 85 Z" fill={`url(#estm-laurel-r-${w.id})`} />
+                      <path d="M44 96 C34 99, 32 90, 42 87 C47 90, 47 95, 44 96 Z" fill={`url(#estm-laurel-r-${w.id})`} />
+                    </svg>
+
                     <div className="estm-winner-frame-inner">
                       <CandidatePortrait
                         photoId={w.photo_id}
                         name={w.name}
                         className={winners.length > 1 ? 'h-44 w-44 sm:h-52 sm:w-52 rounded-full' : 'h-52 w-52 sm:h-60 sm:w-60 rounded-full'}
-                        onZoom={
-                          w.photo_id
-                            ? () =>
-                                setPhotoZoom({
-                                  name: w.name,
-                                  klass: w.klass,
-                                  url: `/api/files/${w.photo_id}`,
-                                })
-                            : undefined
-                        }
                       />
                     </div>
+                    <div className="estm-winner-photo-glint" aria-hidden="true" />
+                    {w.photo_id && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPhotoZoom({
+                            name: w.name,
+                            klass: w.klass,
+                            url: `/api/files/${w.photo_id}`,
+                          })
+                        }
+                        title={`Agrandir la photo de ${w.name}`}
+                        aria-label={`Agrandir la photo de ${w.name}`}
+                        className="absolute top-3 right-1 z-20 inline-flex h-10 w-10 items-center justify-center rounded-full border border-amber-200/60 bg-[#0b1146]/90 text-amber-200 shadow-lg hover:bg-[#16217a] transition-colors cursor-pointer"
+                      >
+                        <ZoomIn className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="estm-winner-ribbon">
+                    <Trophy className="h-3.5 w-3.5 shrink-0" />
+                    <span>{winners.length > 1 ? 'Ex aequo · N°1' : 'Vainqueur · Élu(e)'}</span>
                   </div>
                 </div>
               ))}
@@ -1105,13 +1179,21 @@ export function VotePage({
           <h2 className="flex items-center gap-2 font-display text-base font-bold">
             <Eye className="h-4 w-4 text-[var(--blue)]" /> Liste d’émargement ({election.voters_list.length})
           </h2>
-          <div className="max-h-60 overflow-y-auto text-xs divide-y divide-[var(--line)]">
+          <div className="max-h-72 overflow-y-auto text-xs divide-y divide-[var(--line)]">
             {election.voters_list.map((v, idx) => (
-              <div key={idx} className="flex items-center justify-between py-2">
-                <span>
-                  <strong>{v.name}</strong> · {v.promo} {v.klass}
-                </span>
-                <span className="text-[var(--ink-3)] tabular-nums">{frDateTime(v.voted_at)}</span>
+              <div key={idx} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <div className="min-w-0 space-y-0.5">
+                  <div>
+                    <strong>{v.name}</strong> · {v.promo} {v.klass}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--ink-2)]">
+                    {v.email && <span>{v.email}</span>}
+                    {v.kairos_id && (
+                      <span className="font-mono font-semibold text-[var(--blue)]">Kairos : {v.kairos_id}</span>
+                    )}
+                  </div>
+                </div>
+                <span className="text-[var(--ink-3)] tabular-nums shrink-0">{frDateTime(v.voted_at)}</span>
               </div>
             ))}
           </div>

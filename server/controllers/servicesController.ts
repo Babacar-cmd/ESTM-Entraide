@@ -1,9 +1,11 @@
 import crypto from 'crypto';
 import type { Request, Response } from 'express';
 import {
+  canonicalEmail,
   DESKS,
   type DeskType,
   nextId,
+  normalizeKairosId,
   sanitizeUser,
   saveDb,
   verifyPassword,
@@ -602,20 +604,34 @@ export async function getVote(req: Request, res: Response): Promise<void> {
     if (votedUserSet.has(eu.id)) byLevelMap[eu.level].done++;
   }
 
-  const votersList =
-    isAdmin && el.status === 'closed' && el.proclaimed === 1
-      ? [...voters]
-          .sort((a, b) => a.voted_at - b.voted_at)
-          .map((v) => {
-            const vu = db.users.find((u) => u.id === v.user_id);
-            return {
-              name: vu?.name || 'Étudiant',
-              promo: vu ? promoName(db, vu.level) : '',
-              klass: vu?.klass || '',
-              voted_at: v.voted_at,
-            };
-          })
-      : undefined;
+  let votersList:
+    | Array<{ name: string; email: string; kairos_id: string; promo: string; klass: string; voted_at: number }>
+    | undefined;
+  if (isAdmin && el.status === 'closed') {
+    const rosterKairosByEmail = new Map<string, string>();
+    for (const cls of db.classes) {
+      for (const entry of cls.roster || []) {
+        const k = normalizeKairosId(entry.kairos_id);
+        if (entry.email && k) rosterKairosByEmail.set(canonicalEmail(entry.email), k);
+      }
+    }
+    votersList = [...voters]
+      .sort((a, b) => a.voted_at - b.voted_at)
+      .map((v) => {
+        const vu = db.users.find((u) => u.id === v.user_id);
+        const email = vu?.email || '';
+        const kairosId =
+          normalizeKairosId(vu?.kairos_id) || (email ? rosterKairosByEmail.get(canonicalEmail(email)) || '' : '');
+        return {
+          name: vu?.name || 'Étudiant',
+          email,
+          kairos_id: kairosId,
+          promo: vu ? promoName(db, vu.level) : '',
+          klass: vu?.klass || '',
+          voted_at: v.voted_at,
+        };
+      });
+  }
 
   res.json({
     election: {
