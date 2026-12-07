@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { Pool } from 'pg';
 import zlib from 'zlib';
+import { flushQueuedPushNotifications } from './webPushModel.ts';
 
 export type UserRole = 'admin' | 'manager' | 'staff' | 'student';
 export type UserStatus = 'active' | 'suspended' | 'banned' | 'graduated';
@@ -36,6 +37,19 @@ export interface DbUser {
 export interface ClassRosterEntry {
   email: string;
   kairos_id: string;
+}
+
+export interface DbPushSubscription {
+  id: string;
+  user_id: number;
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  user_agent?: string;
+  created_at: number;
+  updated_at: number;
 }
 
 export interface DbStoredFile {
@@ -222,6 +236,7 @@ export interface DbState {
     from_status: UserStatus;
   }>;
   login_attempts: Array<{ ip: string; ts: number }>;
+  push_subscriptions?: DbPushSubscription[];
   settings: Record<string, string>;
   files: DbStoredFile[];
 }
@@ -563,6 +578,7 @@ export function createInitialDbState(): DbState {
     year_archives: [],
     year_students: [],
     login_attempts: [],
+    push_subscriptions: [],
     settings,
     files: [],
   };
@@ -989,7 +1005,10 @@ export async function getDb(options?: { fresh?: boolean }): Promise<DbState> {
   }
 }
 
-export async function saveDb(state: DbState, options?: { strict?: boolean }): Promise<void> {
+export async function saveDb(
+  state: DbState,
+  options?: { strict?: boolean; skipPushFlush?: boolean }
+): Promise<void> {
   const prevCached = cachedDb;
   cachedDb = state;
   lastDbFetchAt = Date.now();
@@ -1009,6 +1028,12 @@ export async function saveDb(state: DbState, options?: { strict?: boolean }): Pr
     } catch {
       // Read-only fs on serverless without Postgres
     }
+    if (!options?.skipPushFlush) {
+      const pruned = await flushQueuedPushNotifications(state).catch(() => false);
+      if (pruned) {
+        await saveDb(state, { ...options, skipPushFlush: true });
+      }
+    }
     return;
   }
   try {
@@ -1022,6 +1047,12 @@ export async function saveDb(state: DbState, options?: { strict?: boolean }): Pr
       throw createStorageError(
         `Impossible d'enregistrer les données dans PostgreSQL (${detail}). Vérifie la connexion Neon (DATABASE_URL) sur Vercel.`
       );
+    }
+  }
+  if (!options?.skipPushFlush) {
+    const pruned = await flushQueuedPushNotifications(state).catch(() => false);
+    if (pruned) {
+      await saveDb(state, { ...options, skipPushFlush: true });
     }
   }
 }
@@ -1055,6 +1086,7 @@ export function normalizeRestoredDbState(candidate: Partial<DbState>): DbState {
     seq: { ...base.seq, ...(candidate.seq || {}) },
     settings: { ...base.settings, ...(candidate.settings || {}) },
     email_verifications: Array.isArray(candidate.email_verifications) ? candidate.email_verifications : [],
+    push_subscriptions: Array.isArray(candidate.push_subscriptions) ? candidate.push_subscriptions : [],
   };
 
   // Preserve built-in promotion logos or resolve matching logo if missing

@@ -105,10 +105,10 @@ export function HomePage({
     ];
 
     return (
-      <div className="space-y-6">
-        <section className="estm-hero-banner p-6 sm:p-7">
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-5">
-            <div className="max-w-xl">
+      <div className="space-y-5 sm:space-y-6">
+        <section className="estm-hero-banner p-4 sm:p-7">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 sm:gap-5">
+            <div className="min-w-0 max-w-xl">
               <div className="text-xs font-semibold text-white/75">
                 Bureau ESTM · Année académique {bootstrap.academic_year}
               </div>
@@ -119,18 +119,18 @@ export function HomePage({
                 Vue en direct du Guichet, des inscriptions, des tâches de l’équipe et du Vote Numérique.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex w-full sm:w-auto flex-wrap items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => onNavigate('guichet')}
-                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#141d75] shadow-md transition-transform hover:-translate-y-0.5 active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#141d75] shadow-md transition-transform hover:-translate-y-0.5 active:scale-[0.98] whitespace-nowrap cursor-pointer"
               >
                 <Inbox className="h-4 w-4" /> Ouvrir le Guichet
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('journal')}
-                className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 whitespace-nowrap cursor-pointer"
               >
                 <Newspaper className="h-4 w-4" /> Publier au Journal
               </button>
@@ -138,13 +138,15 @@ export function HomePage({
           </div>
         </section>
 
-        <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
-          {kpis.map((kpi) => (
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-3.5 xl:grid-cols-5">
+          {kpis.map((kpi, idx) => (
             <button
               key={kpi.label}
               type="button"
               onClick={() => onNavigate(kpi.page)}
-              className="estm-card group p-4 text-left hover:-translate-y-0.5 hover:border-[var(--blue)] cursor-pointer"
+              className={`estm-card group min-w-0 p-3.5 sm:p-4 text-left hover:-translate-y-0.5 hover:border-[var(--blue)] cursor-pointer ${
+                idx === kpis.length - 1 ? 'col-span-2 sm:col-span-1' : ''
+              }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[var(--ink-3)] truncate">{kpi.label}</span>
@@ -152,7 +154,7 @@ export function HomePage({
                   {kpi.icon}
                 </span>
               </div>
-              <div className="mt-2.5 font-display text-2xl font-extrabold text-[var(--ink)] tabular-nums truncate">
+              <div className="mt-2 font-display text-xl sm:text-2xl font-extrabold text-[var(--ink)] tabular-nums truncate">
                 {kpi.val}
               </div>
               <div className="mt-1 text-xs text-[var(--ink-3)] truncate">{kpi.sub}</div>
@@ -160,9 +162,9 @@ export function HomePage({
           ))}
         </section>
 
-        <section className="grid gap-6 lg:grid-cols-2">
-          <div className="estm-card p-5">
-            <div className="flex items-center justify-between pb-3.5 border-b border-[var(--line)]">
+        <section className="grid gap-5 sm:gap-6 lg:grid-cols-2">
+          <div className="estm-card min-w-0 overflow-hidden p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-[var(--line)]">
               <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)]">
                 <CheckSquare className="h-4 w-4 text-[var(--blue)]" /> Tâches de l’équipe
               </h2>
@@ -183,11 +185,11 @@ export function HomePage({
                     key={t.id}
                     type="button"
                     onClick={() => onNavigate('team')}
-                    className="-mx-5 flex w-[calc(100%+2.5rem)] items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-[var(--paper-2)]/55 cursor-pointer"
+                    className="-mx-4 sm:-mx-5 flex w-[calc(100%+2rem)] sm:w-[calc(100%+2.5rem)] items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-left transition-colors hover:bg-[var(--paper-2)]/55 cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[var(--ink)] truncate">{t.title}</div>
-                      <div className="mt-0.5 text-xs text-[var(--ink-3)]">
+                      <div className="mt-0.5 text-xs text-[var(--ink-3)] truncate">
                         {t.assignee_name}
                         {t.due ? ` · Échéance ${t.due}` : ''}
                       </div>
@@ -205,8 +207,8 @@ export function HomePage({
             )}
           </div>
 
-          <div className="estm-card p-5">
-            <div className="flex items-center justify-between pb-3.5 border-b border-[var(--line)]">
+          <div className="estm-card min-w-0 overflow-hidden p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-[var(--line)]">
               <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)]">
                 <Calendar className="h-4 w-4 text-[var(--blue)]" /> Prochains événements
               </h2>
@@ -227,7 +229,7 @@ export function HomePage({
                     key={ev.id}
                     type="button"
                     onClick={() => onNavigate('agenda')}
-                    className="-mx-5 flex w-[calc(100%+2.5rem)] items-center gap-3.5 px-5 py-3.5 text-left transition-colors hover:bg-[var(--paper-2)]/55 cursor-pointer"
+                    className="-mx-4 sm:-mx-5 flex w-[calc(100%+2rem)] sm:w-[calc(100%+2.5rem)] items-center gap-3.5 px-4 sm:px-5 py-3.5 text-left transition-colors hover:bg-[var(--paper-2)]/55 cursor-pointer"
                   >
                     <EventDateChip ts={ev.starts_at} />
                     <div className="min-w-0 flex-1">
@@ -244,8 +246,8 @@ export function HomePage({
         </section>
 
         {(data.recent_journal || []).length > 0 && (
-          <section className="estm-card p-5">
-            <div className="flex items-center justify-between pb-3.5 border-b border-[var(--line)]">
+          <section className="estm-card min-w-0 overflow-hidden p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-[var(--line)]">
               <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)]">
                 <Newspaper className="h-4 w-4 text-[var(--blue)]" /> Dernières publications du Journal
               </h2>
@@ -263,9 +265,9 @@ export function HomePage({
                   key={j.id}
                   type="button"
                   onClick={() => onNavigate('journal')}
-                  className="group py-4 md:px-4 md:first:pl-0 md:last:pr-0 text-left cursor-pointer"
+                  className="group min-w-0 py-4 md:px-4 md:first:pl-0 md:last:pr-0 text-left cursor-pointer"
                 >
-                  <div className="text-[11px] font-semibold text-[var(--blue)]">
+                  <div className="text-[11px] font-semibold text-[var(--blue)] truncate">
                     {j.category || 'Campus'} · <span className="text-[var(--ink-3)] font-normal">{ago(j.created_at)}</span>
                   </div>
                   <div className="mt-1 text-sm font-bold text-[var(--ink)] line-clamp-1 group-hover:text-[var(--blue)] transition-colors">
@@ -283,11 +285,11 @@ export function HomePage({
 
   return (
     <div className="space-y-6">
-      <section className="estm-hero-banner p-5 sm:p-7">
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-5">
-          <div className="flex items-center gap-4 min-w-0">
+      <section className="estm-hero-banner p-4 sm:p-7">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 sm:gap-5">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
             {promo?.logo && (
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white p-1 shadow-lg">
+              <div className="flex h-12 w-12 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-2xl bg-white p-1 shadow-lg">
                 <img
                   src={promo.logo}
                   alt={promo.name}
@@ -297,34 +299,34 @@ export function HomePage({
               </div>
             )}
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-white/75">
+              <div className="text-xs font-semibold text-white/75 truncate">
                 {promo?.name || bootstrap.space} · Année {bootstrap.academic_year}
               </div>
-              <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl text-balance">
+              <h1 className="mt-1 font-display text-xl min-[380px]:text-2xl font-extrabold tracking-tight text-white sm:text-3xl text-balance">
                 Bonjour {bootstrap.user?.name.split(' ')[0]}
               </h1>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate('help')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#141d75] shadow-md transition-transform hover:-translate-y-0.5 active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex min-h-[44px] flex-1 min-[420px]:flex-initial items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#141d75] shadow-md transition-transform hover:-translate-y-0.5 active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <HelpCircle className="h-4 w-4" /> Poser une question
             </button>
             <button
               type="button"
               onClick={() => onNavigate('rooms')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex min-h-[44px] flex-1 min-[420px]:flex-initial items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <MessageSquare className="h-4 w-4" /> Salons
             </button>
             <button
               type="button"
               onClick={() => onNavigate('vote')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex min-h-[44px] flex-1 min-[420px]:flex-initial items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Vote className="h-4 w-4 text-[#f6c244]" /> Vote
             </button>
@@ -332,15 +334,15 @@ export function HomePage({
         </div>
 
         {bootstrap.announcement && (
-          <div className="relative z-10 mt-5 flex items-start gap-2.5 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm text-white/90 backdrop-blur-xs">
+          <div className="relative z-10 mt-4 sm:mt-5 flex items-start gap-2.5 rounded-xl border border-white/15 bg-white/10 px-3.5 sm:px-4 py-3 text-xs sm:text-sm text-white/90 backdrop-blur-xs">
             <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#f6c244]" />
-            <p className="leading-relaxed">{bootstrap.announcement}</p>
+            <p className="leading-relaxed min-w-0 break-words">{bootstrap.announcement}</p>
           </div>
         )}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-7 space-y-6">
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7 min-w-0 space-y-5 sm:space-y-6">
           <ConstellationMap
             promo={promo}
             subjects={bootstrap.subjects}
@@ -348,9 +350,9 @@ export function HomePage({
             onSelectSubject={(sid) => onOpenRoom(`sub:${sid}`)}
           />
 
-          <div className="estm-card p-5">
-            <div className="flex items-center justify-between pb-3.5 border-b border-[var(--line)]">
-              <h2 className="font-display text-base font-bold text-[var(--ink)]">
+          <div className="estm-card overflow-hidden p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[var(--line)]">
+              <h2 className="font-display text-base font-bold text-[var(--ink)] truncate">
                 Questions ouvertes en {promo?.name || bootstrap.space}
               </h2>
               <button
@@ -376,7 +378,7 @@ export function HomePage({
                     key={q.id}
                     type="button"
                     onClick={() => onOpenPost(q.id)}
-                    className="-mx-5 flex w-[calc(100%+2.5rem)] items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-[var(--paper-2)]/55 cursor-pointer"
+                    className="-mx-4 sm:-mx-5 flex w-[calc(100%+2rem)] sm:w-[calc(100%+2.5rem)] items-center justify-between gap-3 sm:gap-4 px-4 sm:px-5 py-3.5 text-left transition-colors hover:bg-[var(--paper-2)]/55 cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="font-semibold text-sm text-[var(--ink)] line-clamp-1">{q.title}</div>
@@ -402,11 +404,11 @@ export function HomePage({
           </div>
         </div>
 
-        <div className="lg:col-span-5 space-y-6">
-          <div className="estm-card p-5">
-            <div className="flex items-center justify-between pb-3.5 border-b border-[var(--line)]">
-              <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)]">
-                <Calendar className="h-4 w-4 text-[var(--blue)]" /> Prochains rendez-vous
+        <div className="lg:col-span-5 min-w-0 space-y-5 sm:space-y-6">
+          <div className="estm-card overflow-hidden p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[var(--line)]">
+              <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)] min-w-0">
+                <Calendar className="h-4 w-4 text-[var(--blue)] shrink-0" /> <span className="truncate">Prochains rendez-vous</span>
               </h2>
               <button
                 type="button"
@@ -425,7 +427,7 @@ export function HomePage({
                     key={ev.id}
                     type="button"
                     onClick={() => onNavigate('agenda')}
-                    className="-mx-5 flex w-[calc(100%+2.5rem)] items-center gap-3.5 px-5 py-3.5 text-left transition-colors hover:bg-[var(--paper-2)]/55 cursor-pointer"
+                    className="-mx-4 sm:-mx-5 flex w-[calc(100%+2rem)] sm:w-[calc(100%+2.5rem)] items-center gap-3.5 px-4 sm:px-5 py-3.5 text-left transition-colors hover:bg-[var(--paper-2)]/55 cursor-pointer"
                   >
                     <EventDateChip ts={ev.starts_at} />
                     <div className="min-w-0 flex-1">
@@ -440,10 +442,10 @@ export function HomePage({
             )}
           </div>
 
-          <div className="estm-card p-5">
-            <div className="flex items-center justify-between pb-3.5 border-b border-[var(--line)]">
-              <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)]">
-                <Users className="h-4 w-4 text-[var(--blue)]" /> Mes groupes de travail
+          <div className="estm-card overflow-hidden p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[var(--line)]">
+              <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)] min-w-0">
+                <Users className="h-4 w-4 text-[var(--blue)] shrink-0" /> <span className="truncate">Mes groupes de travail</span>
               </h2>
               <button
                 type="button"
@@ -462,7 +464,7 @@ export function HomePage({
                     key={g.id}
                     type="button"
                     onClick={() => onOpenGroup(g.id)}
-                    className="-mx-5 flex w-[calc(100%+2.5rem)] items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-[var(--paper-2)]/55 cursor-pointer"
+                    className="-mx-4 sm:-mx-5 flex w-[calc(100%+2rem)] sm:w-[calc(100%+2.5rem)] items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-left transition-colors hover:bg-[var(--paper-2)]/55 cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[var(--ink)] truncate">{g.name}</div>
@@ -477,10 +479,10 @@ export function HomePage({
             )}
           </div>
 
-          <div className="estm-card p-5">
-            <div className="flex items-center justify-between pb-3.5 border-b border-[var(--line)]">
-              <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)]">
-                <MessageSquare className="h-4 w-4 text-[var(--blue)]" /> Messages récents dans les salons
+          <div className="estm-card overflow-hidden p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[var(--line)]">
+              <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--ink)] min-w-0">
+                <MessageSquare className="h-4 w-4 text-[var(--blue)] shrink-0" /> <span className="truncate">Messages récents dans les salons</span>
               </h2>
               <button
                 type="button"
@@ -499,7 +501,7 @@ export function HomePage({
                     key={m.id}
                     type="button"
                     onClick={() => onOpenRoom(m.scope)}
-                    className="-mx-5 flex w-[calc(100%+2.5rem)] items-start gap-3 px-5 py-3.5 text-left transition-colors hover:bg-[var(--paper-2)]/55 cursor-pointer"
+                    className="-mx-4 sm:-mx-5 flex w-[calc(100%+2rem)] sm:w-[calc(100%+2.5rem)] items-start gap-3 px-4 sm:px-5 py-3.5 text-left transition-colors hover:bg-[var(--paper-2)]/55 cursor-pointer"
                   >
                     <Avatar name={m.user_name} size="sm" />
                     <div className="min-w-0 flex-1">

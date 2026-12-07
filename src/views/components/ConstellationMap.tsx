@@ -33,11 +33,14 @@ export function ConstellationMap({
   const hovered = nodes.find((n) => n.subject.id === hoveredId) || null;
 
   return (
-    <div className="estm-card relative overflow-hidden p-5">
+    <div className="estm-card relative overflow-hidden p-4 sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[var(--line)]">
-        <div>
+        <div className="min-w-0">
           <h3 className="font-display text-base font-bold text-[var(--ink)]">Constellation des matières</h3>
-          <p className="text-xs text-[var(--ink-3)]">Clique sur un nœud pour ouvrir directement le salon de la matière</p>
+          <p className="text-xs text-[var(--ink-3)]">
+            <span className="sm:hidden">Touche une matière pour ouvrir son salon</span>
+            <span className="hidden sm:inline">Clique sur un nœud pour ouvrir directement le salon de la matière</span>
+          </p>
         </div>
         {promo && (
           <span className="text-xs font-semibold text-[var(--blue)] whitespace-nowrap shrink-0">
@@ -46,7 +49,34 @@ export function ConstellationMap({
         )}
       </div>
 
-      <div className="relative mx-auto mt-3 max-w-[560px]">
+      {/* Mobile touch-friendly subject grid */}
+      <div className="mt-3 grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 sm:hidden">
+        {subjects.map((s) => {
+          const color = SUBJECT_HEX[s.hue % SUBJECT_HEX.length] || SUBJECT_HEX[0];
+          const activity = counts[s.id] || 0;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => onSelectSubject(s.id)}
+              className="estm-card-soft flex min-h-[48px] items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:border-[var(--blue)] cursor-pointer"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                <span className="truncate text-xs font-semibold text-[var(--ink)]">{s.name}</span>
+              </div>
+              <span
+                className="shrink-0 rounded-md bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums"
+                style={{ color }}
+              >
+                {activity}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="hidden sm:block relative mx-auto mt-3 max-w-[560px]">
         <svg viewBox="0 0 560 326" className="w-full h-auto select-none">
           <defs>
             <radialGradient id="estmHubGlow" cx="50%" cy="50%" r="50%">
@@ -181,7 +211,7 @@ export function ConstellationMap({
         </svg>
       </div>
 
-      <div className="mt-2 flex min-h-[24px] items-center justify-between gap-3 border-t border-[var(--line)] pt-2.5 text-xs">
+      <div className="hidden sm:flex mt-2 min-h-[24px] items-center justify-between gap-3 border-t border-[var(--line)] pt-2.5 text-xs">
         {hovered ? (
           <>
             <span className="font-semibold text-[var(--ink)] truncate">{hovered.subject.name}</span>

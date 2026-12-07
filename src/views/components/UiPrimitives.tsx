@@ -113,14 +113,14 @@ export function MarkdownBody({ text, className = '' }: { text: string; className
   if (!text) return null;
   const blocks = text.split(/(```[\s\S]*?```)/g);
   return (
-    <div className={`space-y-2 text-sm leading-relaxed text-[var(--ink-2)] ${className}`}>
+    <div className={`min-w-0 max-w-full space-y-2 text-sm leading-relaxed text-[var(--ink-2)] ${className}`}>
       {blocks.map((blk, idx) => {
         if (blk.startsWith('```') && blk.endsWith('```') && blk.length >= 6) {
           const inner = blk.slice(3, -3).replace(/^[a-z0-9_-]+\n/i, '');
           return (
             <pre
               key={idx}
-              className="overflow-x-auto rounded-xl border border-[var(--line)] bg-[#0f1738] p-3 font-mono text-xs text-slate-100"
+              className="max-w-full overflow-x-auto rounded-xl border border-[var(--line)] bg-[#0f1738] p-3 font-mono text-xs text-slate-100"
             >
               <code>{inner.trim()}</code>
             </pre>
@@ -156,12 +156,12 @@ export function FileAttachments({ files }: { files?: UploadedFile[] }) {
                 key={f.id}
                 type="button"
                 onClick={() => setLightbox(f)}
-                className="group relative overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--paper-2)] cursor-pointer"
+                className="group relative max-w-full overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--paper-2)] cursor-pointer"
               >
                 <img
                   src={url}
                   alt={f.name}
-                  className="h-36 max-w-[260px] object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                  className="h-36 w-auto max-w-full sm:max-w-[260px] object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                   loading="lazy"
                   referrerPolicy="no-referrer"
                 />
@@ -170,7 +170,7 @@ export function FileAttachments({ files }: { files?: UploadedFile[] }) {
           }
           if (f.kind === 'video') {
             return (
-              <div key={f.id} className="overflow-hidden rounded-xl border border-[var(--line)] bg-black">
+              <div key={f.id} className="max-w-full overflow-hidden rounded-xl border border-[var(--line)] bg-black">
                 <video
                   src={url}
                   controls
@@ -185,12 +185,12 @@ export function FileAttachments({ files }: { files?: UploadedFile[] }) {
               key={f.id}
               href={`${url}?download=1`}
               download={f.name}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--paper-2)] px-3 py-2 text-xs font-medium text-[var(--ink)] hover:border-[var(--blue)] transition-colors"
+              className="inline-flex max-w-full items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--paper-2)] px-3 py-2 text-xs font-medium text-[var(--ink)] hover:border-[var(--blue)] transition-colors"
             >
               <FileText className="h-4 w-4 text-[var(--blue)] shrink-0" />
-              <span className="max-w-[180px] truncate">{f.name}</span>
-              <span className="text-[10px] text-[var(--ink-3)] tabular-nums">{formatBytes(f.size)}</span>
-              <Download className="h-3.5 w-3.5 text-[var(--ink-3)]" />
+              <span className="min-w-0 max-w-[160px] sm:max-w-[220px] truncate">{f.name}</span>
+              <span className="text-[10px] text-[var(--ink-3)] tabular-nums shrink-0">{formatBytes(f.size)}</span>
+              <Download className="h-3.5 w-3.5 text-[var(--ink-3)] shrink-0" />
             </a>
           );
         })}
@@ -204,14 +204,15 @@ export function FileAttachments({ files }: { files?: UploadedFile[] }) {
           <button
             type="button"
             onClick={() => setLightbox(null)}
-            className="absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25 cursor-pointer"
+            aria-label="Fermer l'image"
+            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
           <img
             src={`/api/files/${lightbox.id}`}
             alt={lightbox.name}
-            className="max-h-[88vh] max-w-[92vw] rounded-xl object-contain"
+            className="max-h-[88dvh] max-w-[92vw] rounded-xl object-contain"
             onClick={(e) => e.stopPropagation()}
           />
         </div>
@@ -242,10 +243,10 @@ export function FilePicker({
   };
 
   return (
-    <div className="space-y-2">
-      <label className="inline-flex items-center gap-2 rounded-xl border border-dashed border-[var(--line-2)] bg-[var(--paper-2)]/60 px-3 py-2 text-xs font-semibold text-[var(--ink-2)] hover:border-[var(--blue)] hover:text-[var(--blue)] cursor-pointer transition-colors">
-        <Paperclip className="h-3.5 w-3.5" />
-        <span>{label}</span>
+    <div className="min-w-0 space-y-2">
+      <label className="inline-flex max-w-full items-center gap-2 rounded-xl border border-dashed border-[var(--line-2)] bg-[var(--paper-2)]/60 px-3 py-2 text-xs font-semibold text-[var(--ink-2)] hover:border-[var(--blue)] hover:text-[var(--blue)] cursor-pointer transition-colors min-h-[40px]">
+        <Paperclip className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{label}</span>
         <input type="file" accept={accept} multiple={max > 1} className="hidden" onChange={handleSelect} />
       </label>
 
@@ -254,14 +255,14 @@ export function FilePicker({
           {files.map((f, idx) => (
             <span
               key={`${f.name}-${idx}`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--paper-2)] px-2.5 py-1 text-xs font-medium text-[var(--ink)]"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[var(--paper-2)] px-2.5 py-1 text-xs font-medium text-[var(--ink)]"
             >
-              <span className="max-w-[160px] truncate">{f.name}</span>
-              <span className="text-[10px] text-[var(--ink-3)]">({formatBytes(f.size)})</span>
+              <span className="min-w-0 max-w-[140px] sm:max-w-[200px] truncate">{f.name}</span>
+              <span className="text-[10px] text-[var(--ink-3)] shrink-0">({formatBytes(f.size)})</span>
               <button
                 type="button"
                 onClick={() => onChange(files.filter((_, i) => i !== idx))}
-                className="text-[var(--ink-3)] hover:text-[var(--bad)] cursor-pointer"
+                className="text-[var(--ink-3)] hover:text-[var(--bad)] cursor-pointer shrink-0 p-0.5"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -293,21 +294,21 @@ export function ConfirmModal({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs" onClick={onCancel}>
-      <div className="estm-card w-full max-w-sm p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="estm-card w-full max-w-sm max-h-[90dvh] overflow-y-auto p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-base font-bold text-[var(--ink)]">{title}</h3>
         <p className="mt-2 text-sm text-[var(--ink-2)]">{message}</p>
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-xl border border-[var(--line-2)] px-4 py-2 text-sm font-semibold text-[var(--ink-2)] hover:bg-[var(--paper-2)] cursor-pointer"
+            className="min-h-[40px] rounded-xl border border-[var(--line-2)] px-4 py-2 text-sm font-semibold text-[var(--ink-2)] hover:bg-[var(--paper-2)] cursor-pointer"
           >
             Annuler
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold text-white cursor-pointer ${
+            className={`min-h-[40px] rounded-xl px-4 py-2 text-sm font-semibold text-white cursor-pointer ${
               danger ? 'bg-[var(--bad)] hover:opacity-90' : 'bg-[var(--blue)] hover:bg-[var(--blue-2)]'
             }`}
           >

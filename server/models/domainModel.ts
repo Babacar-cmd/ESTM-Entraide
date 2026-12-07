@@ -9,6 +9,7 @@ import {
   type DeskType,
   nextId,
 } from './databaseModel.ts';
+import { queuePushNotification } from './webPushModel.ts';
 
 export const ALLOWED_UPLOAD_TYPES: Record<string, { kind: 'image' | 'video' | 'doc'; mime: string }> = {
   jpg: { kind: 'image', mime: 'image/jpeg' },
@@ -180,17 +181,21 @@ export function auditLog(db: DbState, actor: DbUser, action: string, detail = ''
 }
 
 export function notifyUser(db: DbState, user_id: number, kind: string, title: string, body: string, url: string): void {
+  const id = nextId(db, 'notifications');
+  const safeTitle = title.slice(0, 120);
+  const safeBody = body.slice(0, 200);
   db.notifications.push({
-    id: nextId(db, 'notifications'),
+    id,
     user_id,
     kind,
-    title: title.slice(0, 120),
-    body: body.slice(0, 200),
+    title: safeTitle,
+    body: safeBody,
     url,
     created_at: nowSec(),
     read_at: 0,
     n: 1,
   });
+  queuePushNotification(db, { userId: user_id, notifId: id, title: safeTitle, body: safeBody, url, kind });
 }
 
 export function notifyMerge(
@@ -209,57 +214,77 @@ export function notifyMerge(
       existing.title = t.slice(0, 120);
       existing.body = b.slice(0, 200);
       existing.created_at = now;
+      queuePushNotification(db, {
+        userId: uid,
+        notifId: existing.id,
+        title: existing.title,
+        body: existing.body,
+        url,
+        kind,
+      });
     } else {
       const [t, b] = textFn(1);
+      const id = nextId(db, 'notifications');
+      const safeTitle = t.slice(0, 120);
+      const safeBody = b.slice(0, 200);
       db.notifications.push({
-        id: nextId(db, 'notifications'),
+        id,
         user_id: uid,
         kind,
-        title: t.slice(0, 120),
-        body: b.slice(0, 200),
+        title: safeTitle,
+        body: safeBody,
         url,
         created_at: now,
         read_at: 0,
         n: 1,
       });
+      queuePushNotification(db, { userId: uid, notifId: id, title: safeTitle, body: safeBody, url, kind });
     }
   }
 }
 
 export function notifyEveryone(db: DbState, exceptId: number, kind: string, title: string, body: string, url: string): void {
   const now = nowSec();
+  const safeTitle = title.slice(0, 120);
+  const safeBody = body.slice(0, 200);
   for (const u of db.users) {
     if (u.status === 'active' && u.id !== exceptId) {
+      const id = nextId(db, 'notifications');
       db.notifications.push({
-        id: nextId(db, 'notifications'),
+        id,
         user_id: u.id,
         kind,
-        title: title.slice(0, 120),
-        body: body.slice(0, 200),
+        title: safeTitle,
+        body: safeBody,
         url,
         created_at: now,
         read_at: 0,
         n: 1,
       });
+      queuePushNotification(db, { userId: u.id, notifId: id, title: safeTitle, body: safeBody, url, kind });
     }
   }
 }
 
 export function notifySpace(db: DbState, promo: string, exceptId: number, kind: string, title: string, body: string, url: string): void {
   const now = nowSec();
+  const safeTitle = title.slice(0, 120);
+  const safeBody = body.slice(0, 200);
   for (const u of db.users) {
     if (u.level === promo && u.status === 'active' && u.id !== exceptId) {
+      const id = nextId(db, 'notifications');
       db.notifications.push({
-        id: nextId(db, 'notifications'),
+        id,
         user_id: u.id,
         kind,
-        title: title.slice(0, 120),
-        body: body.slice(0, 200),
+        title: safeTitle,
+        body: safeBody,
         url,
         created_at: now,
         read_at: 0,
         n: 1,
       });
+      queuePushNotification(db, { userId: u.id, notifId: id, title: safeTitle, body: safeBody, url, kind });
     }
   }
 }

@@ -203,7 +203,7 @@ export function HelpPage({
       )}
 
       {/* Filters */}
-      <div className="estm-card p-3.5 flex flex-wrap items-center gap-3">
+      <div className="estm-card p-3.5 flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
         <div className="flex flex-wrap gap-1.5">
           {[
             ['all', 'Tout'],
@@ -215,7 +215,7 @@ export function HelpPage({
               key={k}
               type="button"
               onClick={() => setStatus(k as typeof status)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+              className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
                 status === k
                   ? 'bg-[var(--blue)] text-white'
                   : 'bg-[var(--paper-2)] text-[var(--ink-2)] hover:text-[var(--ink)]'
@@ -227,7 +227,7 @@ export function HelpPage({
         </div>
 
         <select
-          className="estm-input !w-auto min-w-[170px] !py-1.5 !text-xs"
+          className="estm-input w-full sm:w-auto md:max-w-[230px] !py-1.5 !text-xs"
           value={subjectId}
           onChange={(e) => setSubjectId(e.target.value)}
         >
@@ -244,9 +244,9 @@ export function HelpPage({
             e.preventDefault();
             loadList();
           }}
-          className="flex flex-1 min-w-[230px] items-center gap-2"
+          className="flex w-full md:flex-1 min-w-0 items-center gap-2"
         >
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-0">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-3)]" />
             <input
               className="estm-input !py-1.5 !pl-8 !pr-7 !text-xs"
@@ -270,7 +270,7 @@ export function HelpPage({
           </div>
           <button
             type="submit"
-            className="estm-btn-primary px-3.5 py-1.5 text-xs whitespace-nowrap cursor-pointer"
+            className="estm-btn-primary min-h-[38px] px-3 sm:px-3.5 py-1.5 text-xs whitespace-nowrap shrink-0 cursor-pointer"
           >
             Rechercher
           </button>
@@ -489,9 +489,9 @@ function PostDetailView({
         <ArrowLeft className="h-4 w-4" /> Retour à l’entraide
       </button>
 
-      <article className="estm-card p-5 sm:p-6 space-y-4">
+      <article className="estm-card p-4 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               {post.type === 'question' && (
                 <span
@@ -509,7 +509,7 @@ function PostDetailView({
               )}
               {sub && <SubjectChip subject={sub} />}
             </div>
-            <h1 className="font-display text-2xl font-extrabold text-[var(--ink)]">{post.title}</h1>
+            <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[var(--ink)] break-words">{post.title}</h1>
             <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-3)]">
               <Avatar name={post.user_name} size="sm" />
               <span className="font-semibold text-[var(--ink)]">{post.user_name}</span>
@@ -565,7 +565,7 @@ function PostDetailView({
               className={`estm-card p-4 space-y-2.5 ${isAccepted ? 'ring-2 ring-[var(--ok)]/50' : ''}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2 min-w-0 text-xs">
                   <Avatar name={r.user_name} size="sm" />
                   <span className="font-bold text-[var(--ink)]">{r.user_name}</span>
                   <ClassBadge klass={r.user_klass} />
@@ -577,7 +577,7 @@ function PostDetailView({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => toggleLike('reply', r.id)}

@@ -162,12 +162,12 @@ export function GuichetPage({
             Échanges privés avec Accueil & orientation ou Communication, plus la FAQ officielle.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-xl bg-[var(--paper-2)] p-1">
             <button
               type="button"
               onClick={() => setTab('threads')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+              className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap ${
                 tab === 'threads' ? 'bg-[var(--paper)] text-[var(--blue)] shadow-xs' : 'text-[var(--ink-2)]'
               }`}
             >
@@ -176,7 +176,7 @@ export function GuichetPage({
             <button
               type="button"
               onClick={() => setTab('faq')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+              className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap ${
                 tab === 'faq' ? 'bg-[var(--paper)] text-[var(--blue)] shadow-xs' : 'text-[var(--ink-2)]'
               }`}
             >
@@ -187,7 +187,7 @@ export function GuichetPage({
             <button
               type="button"
               onClick={() => setShowNew((v) => !v)}
-              className="estm-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs cursor-pointer"
+              className="estm-btn-primary inline-flex min-h-[40px] items-center gap-1.5 px-4 py-2 text-xs cursor-pointer whitespace-nowrap"
             >
               <Plus className="h-4 w-4" /> Nouvelle demande
             </button>
@@ -196,7 +196,7 @@ export function GuichetPage({
             <button
               type="button"
               onClick={() => setShowNewFaq((v) => !v)}
-              className="estm-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs cursor-pointer"
+              className="estm-btn-primary inline-flex min-h-[40px] items-center gap-1.5 px-4 py-2 text-xs cursor-pointer whitespace-nowrap"
             >
               <Plus className="h-4 w-4" /> Ajouter à la FAQ
             </button>
@@ -255,7 +255,7 @@ export function GuichetPage({
           />
         ) : (
           <div className="grid gap-5 lg:grid-cols-12">
-            <div className="lg:col-span-4 space-y-2">
+            <div className="lg:col-span-4 min-w-0 max-h-[260px] lg:max-h-[600px] overflow-y-auto space-y-2 pr-0.5">
               {threads.map((t) => (
                 <button
                   key={t.id}
@@ -266,13 +266,13 @@ export function GuichetPage({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-bold text-[var(--blue)]">{DESK_LABELS[t.desk]}</span>
-                    <span className="rounded bg-[var(--paper-2)] px-2 py-0.5 font-semibold">
+                    <span className="font-bold text-[var(--blue)] truncate">{DESK_LABELS[t.desk]}</span>
+                    <span className="shrink-0 rounded bg-[var(--paper-2)] px-2 py-0.5 font-semibold">
                       {STATUS_LABELS[t.status]}
                     </span>
                   </div>
                   <div className="mt-1 font-bold text-sm truncate">{t.subject}</div>
-                  <div className="mt-1 text-xs text-[var(--ink-3)]">
+                  <div className="mt-1 text-xs text-[var(--ink-3)] truncate">
                     {t.student_name} · {ago(t.updated_at)}
                   </div>
                 </button>
@@ -280,15 +280,15 @@ export function GuichetPage({
             </div>
 
             {active && (
-              <div className="lg:col-span-8 estm-card flex flex-col overflow-hidden">
+              <div className="lg:col-span-8 min-w-0 estm-card flex flex-col overflow-hidden">
                 <div className="border-b border-[var(--line)] p-4 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-display text-lg font-bold">{active.subject}</h2>
+                  <div className="min-w-0">
+                    <h2 className="font-display text-lg font-bold break-words">{active.subject}</h2>
                     <p className="text-xs text-[var(--ink-3)]">
                       {active.student_name} · {DESK_LABELS[active.desk]}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <select
                       className="estm-input !w-auto !py-1 !text-xs"
                       value={active.status}
@@ -336,14 +336,14 @@ export function GuichetPage({
                   </div>
                 </div>
 
-                <div className="flex-1 space-y-3 p-4 max-h-[420px] overflow-y-auto">
+                <div className="flex-1 space-y-3 p-3.5 sm:p-4 max-h-[min(420px,55dvh)] overflow-y-auto">
                   {(active.messages || []).map((m) => (
                     <div
                       key={m.id}
                       className={`flex flex-col ${m.from_staff ? 'items-start' : 'items-end'}`}
                     >
                       <div
-                        className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${
+                        className={`max-w-[88%] sm:max-w-[85%] rounded-2xl px-3.5 sm:px-4 py-2.5 text-sm break-words ${
                           m.cancelled_at > 0
                             ? 'border border-dashed border-[var(--line-2)] opacity-60'
                             : m.from_staff
@@ -395,14 +395,14 @@ export function GuichetPage({
                   ))}
                 </div>
 
-                <form onSubmit={sendReply} className="border-t border-[var(--line)] p-3 flex gap-2">
+                <form onSubmit={sendReply} className="border-t border-[var(--line)] p-3 flex gap-2 min-w-0">
                   <input
-                    className="estm-input flex-1"
+                    className="estm-input min-w-0 flex-1"
                     value={reply}
                     onChange={(e) => setReply(e.target.value)}
                     placeholder="Répondre..."
                   />
-                  <button type="submit" disabled={sendingReply} className="estm-btn-primary px-4 py-2 text-sm cursor-pointer disabled:opacity-60">
+                  <button type="submit" disabled={sendingReply} className="estm-btn-primary shrink-0 px-4 py-2 text-sm cursor-pointer disabled:opacity-60">
                     <Send className="h-4 w-4" />
                   </button>
                 </form>
@@ -572,7 +572,7 @@ export function SuggestionsPage({
       ) : (
         <div className="grid gap-5 lg:grid-cols-12">
           {me.role === 'admin' && (
-            <div className="lg:col-span-4 space-y-2">
+            <div className="lg:col-span-4 min-w-0 max-h-[240px] lg:max-h-[580px] overflow-y-auto space-y-2 pr-0.5">
               {threads.map((t) => (
                 <button
                   key={t.owner_id}
@@ -582,15 +582,15 @@ export function SuggestionsPage({
                     active?.owner_id === t.owner_id ? 'border-[var(--blue)] ring-1 ring-[var(--blue)]' : ''
                   }`}
                 >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold">{t.owner_name}</span>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold truncate">{t.owner_name}</span>
                     {t.unseen_count > 0 && (
-                      <span className="rounded-full bg-[var(--blue)] px-2 py-0.5 text-[10px] font-bold text-white">
+                      <span className="shrink-0 rounded-full bg-[var(--blue)] px-2 py-0.5 text-[10px] font-bold text-white">
                         {t.unseen_count}
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-[var(--ink-3)]">
+                  <div className="text-[11px] text-[var(--ink-3)] truncate">
                     {t.owner_level} {t.owner_klass} {t.archived ? '· Archivée' : ''}
                   </div>
                 </button>
@@ -599,12 +599,12 @@ export function SuggestionsPage({
           )}
 
           {active && (
-            <div className={`${me.role === 'admin' ? 'lg:col-span-8' : 'lg:col-span-12'} estm-card flex flex-col overflow-hidden`}>
-              <div className="border-b border-[var(--line)] p-4 flex items-center justify-between">
-                <div className="font-bold text-sm">
+            <div className={`${me.role === 'admin' ? 'lg:col-span-8' : 'lg:col-span-12'} min-w-0 estm-card flex flex-col overflow-hidden`}>
+              <div className="border-b border-[var(--line)] p-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-sm min-w-0 truncate">
                   {me.role === 'admin' ? `${active.owner_name} (${active.owner_level})` : 'Discussion avec l’administration'}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {me.role === 'admin' && (
                     <button
                       type="button"
@@ -625,7 +625,7 @@ export function SuggestionsPage({
                           onToast((ex as Error).message, 'err');
                         }
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--paper-2)] px-2.5 py-1 text-xs font-semibold cursor-pointer"
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[var(--paper-2)] px-2.5 py-1 text-xs font-semibold cursor-pointer"
                     >
                       <Archive className="h-3.5 w-3.5" /> {active.archived ? 'Désarchiver' : 'Archiver'}
                     </button>
@@ -649,21 +649,21 @@ export function SuggestionsPage({
                         onToast((ex as Error).message, 'err');
                       }
                     }}
-                    className="rounded-lg bg-[var(--paper-2)] px-2.5 py-1 text-xs font-semibold cursor-pointer"
+                    className="min-h-[34px] rounded-lg bg-[var(--paper-2)] px-2.5 py-1 text-xs font-semibold cursor-pointer"
                   >
                     Effacer la vue
                   </button>
                 </div>
               </div>
 
-              <div className="space-y-2.5 p-4 max-h-[380px] overflow-y-auto">
+              <div className="space-y-2.5 p-3.5 sm:p-4 max-h-[min(380px,52dvh)] overflow-y-auto">
                 {active.messages.length === 0 ? (
                   <p className="text-sm text-[var(--ink-3)]">Écris ton premier message ci-dessous.</p>
                 ) : (
                   active.messages.map((m) => (
                     <div key={m.id} className={`flex flex-col ${m.from_admin ? 'items-start' : 'items-end'}`}>
                       <div
-                        className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${
+                        className={`max-w-[88%] sm:max-w-[85%] rounded-2xl px-3.5 sm:px-4 py-2.5 text-sm break-words ${
                           m.from_admin ? 'bg-[var(--paper-2)]' : 'bg-[var(--blue)] text-white'
                         }`}
                       >
@@ -706,14 +706,14 @@ export function SuggestionsPage({
                 )}
               </div>
 
-              <form onSubmit={send} className="border-t border-[var(--line)] p-3 flex gap-2">
+              <form onSubmit={send} className="border-t border-[var(--line)] p-3 flex gap-2 min-w-0">
                 <input
-                  className="estm-input flex-1"
+                  className="estm-input min-w-0 flex-1"
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   placeholder="Écrire une suggestion ou une réponse..."
                 />
-                <button type="submit" disabled={sending} className="estm-btn-primary px-4 py-2 text-sm cursor-pointer disabled:opacity-60">
+                <button type="submit" disabled={sending} className="estm-btn-primary shrink-0 px-4 py-2 text-sm cursor-pointer disabled:opacity-60">
                   <Send className="h-4 w-4" />
                 </button>
               </form>

@@ -38,6 +38,7 @@ import {
   runNotificationSweeps,
   secLog,
 } from '../models/domainModel.ts';
+import { ensureVapidKeys } from '../models/webPushModel.ts';
 import {
   checkRateLimit,
   clientIp,
@@ -223,6 +224,11 @@ async function buildBootstrapResponse(
   }, null);
   const latestNotifTs = latestNotif?.created_at || 0;
 
+  const vapid = ensureVapidKeys(db);
+  if (vapid.created) {
+    await saveDb(db, { skipPushFlush: true });
+  }
+
   return {
     installed,
     user: sanitizeSelfUser(user),
@@ -239,6 +245,7 @@ async function buildBootstrapResponse(
     ai_enabled: db.settings.ai_on !== '0',
     ai_has_key: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
     ai_limit: Number(db.settings.ai_limit || 15),
+    push_vapid_public_key: vapid.publicKey,
     unread_notifications: unread,
     latest_notification_ts: latestNotifTs,
     latest_notification: latestNotif
@@ -890,6 +897,14 @@ export async function logout(req: Request, res: Response): Promise<void> {
   setAppCookie(req, res, 'estm_sid', '', 0);
   setAppCookie(req, res, 'estm_space', '', 0);
   const db = await getDb();
+  const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : '';
+  if (endpoint && Array.isArray(db.push_subscriptions)) {
+    const before = db.push_subscriptions.length;
+    db.push_subscriptions = db.push_subscriptions.filter((s) => s.endpoint !== endpoint);
+    if (db.push_subscriptions.length !== before) {
+      await saveDb(db, { skipPushFlush: true });
+    }
+  }
   res.json({
     ok: true,
     bootstrap: await buildBootstrapResponse(req, db, { userOverride: null }),

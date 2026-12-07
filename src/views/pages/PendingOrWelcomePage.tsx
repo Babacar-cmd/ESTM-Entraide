@@ -22,8 +22,8 @@ export function PendingOrWelcomePage({
 
   if (user.role === 'staff' && user.staff_ok !== 1) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <div className="estm-card w-full max-w-md p-6 text-center shadow-lg">
+      <div className="min-h-[100dvh] flex items-center justify-center p-4">
+        <div className="estm-card w-full max-w-md p-5 sm:p-6 text-center shadow-lg">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--gold-soft)] text-[var(--s7)]">
             <Clock className="h-7 w-7" />
           </div>
@@ -33,18 +33,18 @@ export function PendingOrWelcomePage({
             <strong>{DESK_LABELS[user.staff_role] || 'Responsable'}</strong> est bien enregistrée. Un administrateur
             doit maintenant la valider avant l’accès complet.
           </p>
-          <div className="mt-6 flex justify-center gap-2">
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
             <button
               type="button"
               onClick={onDone}
-              className="estm-btn-primary px-4 py-2.5 text-sm whitespace-nowrap cursor-pointer"
+              className="estm-btn-primary min-h-[44px] flex-1 min-[340px]:flex-initial px-4 py-2.5 text-sm whitespace-nowrap cursor-pointer"
             >
               Vérifier le statut
             </button>
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-2)] px-4 py-2.5 text-sm font-semibold whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-[44px] flex-1 min-[340px]:flex-initial items-center justify-center gap-1.5 rounded-xl border border-[var(--line-2)] px-4 py-2.5 text-sm font-semibold whitespace-nowrap cursor-pointer"
             >
               <LogOut className="h-4 w-4" /> Déconnexion
             </button>
@@ -56,29 +56,29 @@ export function PendingOrWelcomePage({
 
   if (user.pending_approval === 1) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <div className="estm-card w-full max-w-md p-6 text-center shadow-lg">
+      <div className="min-h-[100dvh] flex items-center justify-center p-4">
+        <div className="estm-card w-full max-w-md p-5 sm:p-6 text-center shadow-lg">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--gold-soft)] text-[var(--s7)]">
             <Clock className="h-7 w-7" />
           </div>
           <h1 className="font-display text-2xl font-bold text-[var(--ink)]">Validation en attente</h1>
           <p className="mt-2 text-sm text-[var(--ink-2)]">
-            Bonjour <strong>{user.name}</strong>. Ton adresse <span className="font-mono">{user.email}</span> a bien été
+            Bonjour <strong>{user.name}</strong>. Ton adresse <span className="font-mono break-all">{user.email}</span> a bien été
             trouvée dans la liste de ta promotion ({user.level}). Un administrateur doit maintenant valider ton compte
             pour débloquer ton espace.
           </p>
-          <div className="mt-6 flex justify-center gap-2">
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
             <button
               type="button"
               onClick={onDone}
-              className="estm-btn-primary px-4 py-2.5 text-sm whitespace-nowrap cursor-pointer"
+              className="estm-btn-primary min-h-[44px] flex-1 min-[340px]:flex-initial px-4 py-2.5 text-sm whitespace-nowrap cursor-pointer"
             >
               Vérifier le statut
             </button>
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-2)] px-4 py-2.5 text-sm font-semibold whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-[44px] flex-1 min-[340px]:flex-initial items-center justify-center gap-1.5 rounded-xl border border-[var(--line-2)] px-4 py-2.5 text-sm font-semibold whitespace-nowrap cursor-pointer"
             >
               <LogOut className="h-4 w-4" /> Déconnexion
             </button>
@@ -107,11 +107,11 @@ export function PendingOrWelcomePage({
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <div className="estm-card w-full max-w-md p-6 shadow-lg">
-        <div className="flex items-center justify-between gap-2">
+    <div className="min-h-[100dvh] flex items-center justify-center p-4">
+      <div className="estm-card w-full max-w-md p-5 sm:p-6 shadow-lg">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 text-[var(--blue)]">
-            <KeyRound className="h-5 w-5" />
+            <KeyRound className="h-5 w-5 shrink-0" />
             <h1 className="font-display text-xl font-bold text-[var(--ink)]">Changement de mot de passe requis</h1>
           </div>
         </div>

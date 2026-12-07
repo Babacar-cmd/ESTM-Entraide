@@ -87,11 +87,11 @@ export function RoomsPage({
       </div>
 
       {/* Room Switcher */}
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="estm-no-scrollbar flex gap-2 overflow-x-auto pb-1">
         <button
           type="button"
           onClick={() => setScope(defaultScope)}
-          className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors ${
+          className={`min-h-[40px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
             scope === defaultScope
               ? 'bg-[var(--blue)] text-white'
               : 'estm-card text-[var(--ink-2)] hover:border-[var(--blue)]'
@@ -108,12 +108,12 @@ export function RoomsPage({
               key={s.id}
               type="button"
               onClick={() => setScope(sScope)}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors ${
+              className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
                 active ? 'bg-[var(--blue)] text-white' : 'estm-card text-[var(--ink-2)] hover:border-[var(--blue)]'
               }`}
             >
               <span
-                className="h-2 w-2 rounded-full"
+                className="h-2 w-2 rounded-full shrink-0"
                 style={{ backgroundColor: active ? '#fff' : color }}
               />
               {s.name}
@@ -123,8 +123,8 @@ export function RoomsPage({
       </div>
 
       {/* Messages Feed */}
-      <div className="estm-card flex h-[62vh] flex-col overflow-hidden">
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+      <div className="estm-card flex h-[min(62dvh,600px)] min-h-[340px] flex-col overflow-hidden">
+        <div className="flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
           {messages.length === 0 ? (
             <EmptyState
               icon={<MessageSquare className="h-5 w-5" />}
@@ -133,11 +133,11 @@ export function RoomsPage({
             />
           ) : (
             messages.map((m) => (
-              <div key={m.id} className="flex items-start gap-2.5 group">
+              <div key={m.id} className="flex items-start gap-2.5 group min-w-0">
                 <Avatar name={m.user_name} size="sm" />
-                <div className="min-w-0 flex-1 estm-card-soft px-3.5 py-2.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-1.5">
+                <div className="min-w-0 flex-1 estm-card-soft px-3 sm:px-3.5 py-2.5">
+                  <div className="flex items-start justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                       <span className="font-bold text-[var(--ink)]">{m.user_name}</span>
                       <ClassBadge klass={m.user_klass} />
                       <span className="text-[var(--ink-3)]">{ago(m.created_at)}</span>
@@ -155,7 +155,7 @@ export function RoomsPage({
                             onToast((ex as Error).message, 'err');
                           }
                         }}
-                        className="opacity-60 hover:opacity-100 text-[var(--bad)] cursor-pointer"
+                        className="shrink-0 p-1 opacity-70 hover:opacity-100 text-[var(--bad)] cursor-pointer"
                         title="Supprimer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -172,19 +172,20 @@ export function RoomsPage({
         </div>
 
         <form onSubmit={sendMessage} className="border-t border-[var(--line)] bg-[var(--paper)] p-3 space-y-2">
-          <div className="flex gap-2">
+          <div className="flex gap-2 min-w-0">
             <input
-              className="estm-input flex-1"
+              className="estm-input min-w-0 flex-1"
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="Écris un message (utilise ``` pour partager du code)..."
+              placeholder="Écris un message (``` pour du code)..."
             />
             <button
               type="submit"
               disabled={sending}
-              className="estm-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-sm cursor-pointer shrink-0"
+              aria-label="Envoyer"
+              className="estm-btn-primary inline-flex min-h-[42px] items-center justify-center gap-1.5 px-3 sm:px-4 py-2 text-sm cursor-pointer shrink-0"
             >
-              <Send className="h-4 w-4" /> Envoyer
+              <Send className="h-4 w-4" /> <span className="hidden sm:inline">Envoyer</span>
             </button>
           </div>
           <FilePicker files={files} onChange={setFiles} max={3} label="Joindre image, vidéo ou PDF" />
@@ -336,11 +337,11 @@ export function ResourcesPage({
         </form>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="estm-no-scrollbar flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
         <button
           type="button"
           onClick={() => setSubjectId('')}
-          className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
+          className={`min-h-[36px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap ${
             !subjectId ? 'bg-[var(--blue)] text-white' : 'estm-card text-[var(--ink-2)]'
           }`}
         >
@@ -351,7 +352,7 @@ export function ResourcesPage({
             key={s.id}
             type="button"
             onClick={() => setSubjectId(String(s.id))}
-            className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
+            className={`min-h-[36px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap ${
               subjectId === String(s.id) ? 'bg-[var(--blue)] text-white' : 'estm-card text-[var(--ink-2)]'
             }`}
           >
@@ -371,11 +372,11 @@ export function ResourcesPage({
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {items.map((r) => (
-            <div key={r.id} className="estm-card p-4 space-y-2.5">
+            <div key={r.id} className="estm-card min-w-0 p-4 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   {r.subject_id && subMap.get(r.subject_id) && <SubjectChip subject={subMap.get(r.subject_id)} />}
-                  <h3 className="font-display text-base font-bold text-[var(--ink)]">{r.title}</h3>
+                  <h3 className="font-display text-base font-bold text-[var(--ink)] break-words">{r.title}</h3>
                 </div>
                 {(r.user_id === me.id || isMod) && (
                   <button
@@ -390,7 +391,7 @@ export function ResourcesPage({
                         onToast((ex as Error).message, 'err');
                       }
                     }}
-                    className="text-[var(--bad)] hover:opacity-80 cursor-pointer"
+                    className="shrink-0 p-1 text-[var(--bad)] hover:opacity-80 cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -402,7 +403,7 @@ export function ResourcesPage({
                   href={r.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--blue)] hover:underline break-all"
+                  className="inline-flex max-w-full items-center gap-1.5 text-xs font-semibold text-[var(--blue)] hover:underline break-all"
                 >
                   <ExternalLink className="h-3.5 w-3.5 shrink-0" /> {r.url}
                 </a>

@@ -184,13 +184,13 @@ export function GroupsPage({
             </p>
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {(['open', 'private'] as const).map((v) => (
               <button
                 key={v}
                 type="button"
                 onClick={() => setVisibility(v)}
-                className={`rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
+                className={`min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
                   visibility === v ? 'bg-[var(--blue)] text-white' : 'bg-[var(--paper-2)] text-[var(--ink-2)]'
                 }`}
               >
@@ -258,11 +258,11 @@ export function GroupsPage({
               key={g.id}
               type="button"
               onClick={() => onSelectGroup(g.id)}
-              className="estm-card p-4 text-left hover:border-[var(--blue)] transition-colors cursor-pointer space-y-2"
+              className="estm-card min-w-0 p-4 text-left hover:border-[var(--blue)] transition-colors cursor-pointer space-y-2"
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  {g.visibility === 'private' && <Lock className="h-3.5 w-3.5 text-[var(--s7)]" />}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  {g.visibility === 'private' && <Lock className="h-3.5 w-3.5 text-[var(--s7)] shrink-0" />}
                   {g.subject_id && subMap.get(g.subject_id) && <SubjectChip subject={subMap.get(g.subject_id)} />}
                   {g.teams_url && isSafeTeamsUrl(g.teams_url) && (
                     <span className="inline-flex items-center gap-1 rounded-md bg-[#5B5FC7]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#464EB8] dark:text-[#a8acf5]">
@@ -270,15 +270,15 @@ export function GroupsPage({
                     </span>
                   )}
                 </div>
-                <span className="text-xs font-semibold text-[var(--blue)] tabular-nums">
+                <span className="text-xs font-semibold text-[var(--blue)] tabular-nums shrink-0">
                   {g.members.length} membre(s)
                 </span>
               </div>
-              <h3 className="font-display text-base font-bold text-[var(--ink)]">{g.name}</h3>
+              <h3 className="font-display text-base font-bold text-[var(--ink)] break-words">{g.name}</h3>
               {g.goal && <p className="text-xs text-[var(--ink-2)] line-clamp-2">{g.goal}</p>}
-              <div className="flex items-center justify-between text-[11px] text-[var(--ink-3)]">
-                <span>Par {g.owner_name}</span>
-                <span>{g.deadline ? `Échéance : ${g.deadline}` : ago(g.created_at)}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-3)]">
+                <span className="truncate">Par {g.owner_name}</span>
+                <span className="shrink-0">{g.deadline ? `Échéance : ${g.deadline}` : ago(g.created_at)}</span>
               </div>
             </button>
           ))}
@@ -418,10 +418,10 @@ function GroupDetail({
         <ArrowLeft className="h-4 w-4" /> Tous les groupes
       </button>
 
-      <div className="estm-card p-5 space-y-3">
+      <div className="estm-card p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="font-display text-2xl font-extrabold">{group.name}</h1>
+          <div className="min-w-0">
+            <h1 className="font-display text-xl sm:text-2xl font-extrabold break-words">{group.name}</h1>
             {group.goal && <p className="mt-1 text-sm text-[var(--ink-2)]">{group.goal}</p>}
             <p className="mt-1 text-xs text-[var(--ink-3)]">
               {group.members.length} membre(s){group.deadline ? ` · Échéance ${group.deadline}` : ''}
@@ -526,7 +526,7 @@ function GroupDetail({
           <form onSubmit={saveTeamsUrl} className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
             <input
               type="url"
-              className="estm-input !text-xs !py-1.5 flex-1 min-w-[220px]"
+              className="estm-input !text-xs !py-1.5 flex-1 min-w-0 sm:min-w-[220px]"
               value={teamsDraft}
               onChange={(e) => setTeamsDraft(e.target.value)}
               placeholder="https://teams.microsoft.com/l/meetup-join/..."
@@ -553,16 +553,16 @@ function GroupDetail({
       </div>
 
       <div className="grid gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-5 space-y-5">
+        <div className="lg:col-span-5 min-w-0 space-y-5">
           <div className="estm-card p-4 space-y-3">
             <h2 className="font-display text-sm font-bold">Membres ({group.members.length})</h2>
             <div className="flex flex-wrap gap-2">
               {group.members.map((m) => {
                 const memberTeamsUrl = m.id !== me.id ? buildTeamsChatUrl(m.teams_email || '') : '';
                 return (
-                  <div key={m.id} className="estm-card-soft inline-flex items-center gap-2 px-2.5 py-1.5 text-xs">
+                  <div key={m.id} className="estm-card-soft inline-flex max-w-full flex-wrap items-center gap-2 px-2.5 py-1.5 text-xs">
                     <Avatar name={m.name} size="sm" />
-                    <span className="font-semibold">{m.name}</span>
+                    <span className="font-semibold truncate">{m.name}</span>
                     <ClassBadge klass={m.klass} />
                     {memberTeamsUrl && (
                       <a
@@ -580,8 +580,8 @@ function GroupDetail({
               })}
             </div>
             {(group.is_member || isMod) && invCandidates.length > 0 && (
-              <div className="flex gap-2 pt-1">
-                <select className="estm-input !text-xs !py-1.5" value={inviteUid} onChange={(e) => setInviteUid(e.target.value)}>
+              <div className="flex flex-wrap sm:flex-nowrap gap-2 pt-1 min-w-0">
+                <select className="estm-input !text-xs !py-1.5 flex-1 min-w-0" value={inviteUid} onChange={(e) => setInviteUid(e.target.value)}>
                   <option value="">Inviter un membre...</option>
                   {invCandidates.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -608,7 +608,7 @@ function GroupDetail({
                       setInviting(false);
                     }
                   }}
-                  className="estm-btn-primary inline-flex items-center gap-1 px-3 py-1.5 text-xs cursor-pointer shrink-0 disabled:opacity-60"
+                  className="estm-btn-primary inline-flex min-h-[38px] items-center gap-1 px-3 py-1.5 text-xs cursor-pointer shrink-0 disabled:opacity-60"
                 >
                   <UserPlus className="h-3.5 w-3.5" /> {inviting ? 'Envoi...' : 'Inviter'}
                 </button>
@@ -646,21 +646,21 @@ function GroupDetail({
                     ) : (
                       <Square className="h-4 w-4 text-[var(--ink-3)] shrink-0" />
                     )}
-                    <span className={t.done ? 'line-through text-[var(--ink-3)]' : 'font-medium'}>{t.text}</span>
+                    <span className={`min-w-0 break-words ${t.done ? 'line-through text-[var(--ink-3)]' : 'font-medium'}`}>{t.text}</span>
                   </button>
                 ))}
               </div>
             )}
 
             {(group.is_member || me.role === 'admin') && (
-              <form onSubmit={addTask} className="flex gap-2">
+              <form onSubmit={addTask} className="flex gap-2 min-w-0">
                 <input
-                  className="estm-input !text-xs !py-1.5"
+                  className="estm-input !text-xs !py-1.5 min-w-0 flex-1"
                   value={taskText}
                   onChange={(e) => setTaskText(e.target.value)}
                   placeholder="Nouvelle tâche..."
                 />
-                <button type="submit" disabled={addingTask} className="estm-btn-primary px-3 py-1.5 text-xs cursor-pointer disabled:opacity-60">
+                <button type="submit" disabled={addingTask} className="estm-btn-primary shrink-0 px-3 py-1.5 text-xs cursor-pointer disabled:opacity-60">
                   {addingTask ? '...' : 'Ajouter'}
                 </button>
               </form>
@@ -668,14 +668,14 @@ function GroupDetail({
           </div>
         </div>
 
-        <div className="lg:col-span-7 estm-card flex h-[480px] flex-col overflow-hidden">
+        <div className="lg:col-span-7 min-w-0 estm-card flex h-[min(480px,62dvh)] min-h-[340px] flex-col overflow-hidden">
           <div className="border-b border-[var(--line)] px-4 py-3 text-sm font-bold">Discussion du groupe</div>
-          <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
+          <div className="flex-1 space-y-2.5 overflow-y-auto p-3 sm:p-4">
             {msgs.map((m) => (
-              <div key={m.id} className="flex items-start gap-2">
+              <div key={m.id} className="flex items-start gap-2 min-w-0">
                 <Avatar name={m.user_name} size="sm" />
                 <div className="min-w-0 flex-1 estm-card-soft px-3 py-2">
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <span className="font-bold">{m.user_name}</span>
                     <span className="text-[var(--ink-3)]">{ago(m.created_at)}</span>
                   </div>
@@ -686,14 +686,14 @@ function GroupDetail({
             ))}
           </div>
           <form onSubmit={sendMsg} className="border-t border-[var(--line)] p-3 space-y-2">
-            <div className="flex gap-2">
+            <div className="flex gap-2 min-w-0">
               <input
-                className="estm-input"
+                className="estm-input min-w-0 flex-1"
                 value={msgText}
                 onChange={(e) => setMsgText(e.target.value)}
                 placeholder="Écrire dans le groupe..."
               />
-              <button type="submit" disabled={sendingMsg} className="estm-btn-primary px-4 py-2 text-sm cursor-pointer disabled:opacity-60">
+              <button type="submit" disabled={sendingMsg} className="estm-btn-primary shrink-0 px-4 py-2 text-sm cursor-pointer disabled:opacity-60">
                 <Send className="h-4 w-4" />
               </button>
             </div>

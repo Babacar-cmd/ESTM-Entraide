@@ -3,6 +3,8 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { app } from './server/app.ts';
+import { getDb, saveDb } from './server/models/databaseModel.ts';
+import { runNotificationSweeps } from './server/models/domainModel.ts';
 
 const rawPort = process.env.PORT && process.env.PORT !== process.env.NGINX_PORT ? process.env.PORT : '';
 const PORT = Number(rawPort || process.env.DEFAULT_APP_PORT || 3000);
@@ -57,6 +59,20 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`ESTM Entraide PWA listening on http://localhost:${PORT}`);
   });
+
+  // Periodic background sweep so agenda & deadline reminders fire push notifications even when no app window is open
+  setInterval(() => {
+    void (async () => {
+      try {
+        const db = await getDb();
+        if (db.users.length > 0 && runNotificationSweeps(db)) {
+          await saveDb(db);
+        }
+      } catch {
+        // Ignore transient sweep errors
+      }
+    })();
+  }, 60_000).unref();
 }
 
 startServer();

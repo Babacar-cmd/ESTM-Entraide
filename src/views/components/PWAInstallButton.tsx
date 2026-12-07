@@ -26,14 +26,14 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
         onClick={handleClick}
         className={
           compact
-            ? 'inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--blue)] hover:text-[var(--blue)] transition-colors cursor-pointer min-h-[36px] shrink-0'
+            ? 'inline-flex items-center gap-1 rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[var(--ink)] hover:border-[var(--blue)] hover:text-[var(--blue)] transition-colors cursor-pointer min-h-[38px] shrink-0'
             : 'inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-3.5 py-2.5 text-sm font-semibold text-[var(--ink)] hover:border-[var(--blue)] hover:text-[var(--blue)] transition-colors cursor-pointer min-h-[44px]'
         }
         title="Installer ESTM Entraide sur cet appareil"
       >
         <Download className="h-4 w-4 text-[var(--blue)] shrink-0" />
         <span className={compact ? 'hidden sm:inline' : ''}>Installer l&apos;application</span>
-        {compact && <span className="sm:hidden">Installer</span>}
+        {compact && <span className="hidden min-[360px]:inline sm:hidden">Installer</span>}
       </button>
 
       {showGuide && (
@@ -42,25 +42,26 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
           onClick={() => setShowGuide(false)}
         >
           <div
-            className="estm-card w-full max-w-md p-5 shadow-2xl"
+            className="estm-card w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <img
                   src="/assets/aistudio/icon-192_f588872b.png"
                   alt="ESTM"
-                  className="h-10 w-10 rounded-xl"
+                  className="h-10 w-10 rounded-xl shrink-0"
                 />
-                <div>
-                  <h3 className="text-base font-bold">Installer ESTM Entraide</h3>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold truncate">Installer ESTM Entraide</h3>
                   <p className="text-xs text-[var(--ink-3)]">Accès rapide depuis l’écran d’accueil</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                className="rounded-lg p-1.5 text-[var(--ink-3)] hover:bg-[var(--paper-2)] cursor-pointer"
+                aria-label="Fermer"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--ink-3)] hover:bg-[var(--paper-2)] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>

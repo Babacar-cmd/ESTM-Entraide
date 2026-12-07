@@ -63,11 +63,18 @@ body {
   background-image:
     radial-gradient(900px circle at 92% -6%, rgba(42, 57, 212, 0.075), transparent 60%),
     radial-gradient(640px circle at 8% 18%, rgba(243, 178, 27, 0.05), transparent 55%);
-  background-attachment: fixed;
   color: var(--ink);
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+  min-height: 100dvh;
+}
+
+@media (min-width: 1024px) {
+  html,
+  body {
+    background-attachment: fixed;
+  }
 }
 
 [data-theme="dark"] body {
@@ -102,12 +109,12 @@ pre,
   --mx: 50%;
   --my: 45%;
   position: relative;
-  min-height: 315px;
+  min-height: 265px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   overflow: hidden;
-  border-radius: 24px;
+  border-radius: 20px;
   perspective: 1100px;
   background:
     radial-gradient(420px circle at var(--mx) var(--my), rgba(243, 178, 27, 0.24), transparent 62%),
@@ -118,6 +125,13 @@ pre,
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     0 24px 55px -24px rgba(15, 23, 56, 0.72);
+}
+
+@media (min-width: 420px) {
+  .estm-stage {
+    min-height: 315px;
+    border-radius: 24px;
+  }
 }
 
 @media (min-width: 640px) {
@@ -225,6 +239,24 @@ pre,
   box-shadow: 0 0 14px 4px rgba(255, 255, 255, 0.75);
 }
 
+@media (max-width: 479px) {
+  .estm-orbit-1 {
+    width: 240px;
+    height: 240px;
+    margin: -120px 0 0 -120px;
+  }
+  .estm-orbit-2 {
+    width: 176px;
+    height: 176px;
+    margin: -88px 0 0 -88px;
+  }
+  .estm-orbit-3 {
+    width: 296px;
+    height: 296px;
+    margin: -148px 0 0 -148px;
+  }
+}
+
 .estm-spk {
   position: absolute;
   width: 12px;
@@ -264,14 +296,16 @@ pre,
   transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
 }
 
-.estm-stage-crew:has(.estm-hero-slot:hover) .estm-hero-slot:not(:hover) {
-  opacity: 0.86;
-  transform: scale(0.96) translateZ(-14px);
-}
+@media (hover: hover) and (pointer: fine) {
+  .estm-stage-crew:has(.estm-hero-slot:hover) .estm-hero-slot:not(:hover) {
+    opacity: 0.86;
+    transform: scale(0.96) translateZ(-14px);
+  }
 
-.estm-hero-slot:hover {
-  z-index: 14;
-  transform: scale(1.06) translateY(-6px) translateZ(26px);
+  .estm-hero-slot:hover {
+    z-index: 14;
+    transform: scale(1.06) translateY(-6px) translateZ(26px);
+  }
 }
 
 .estm-halo {
@@ -456,8 +490,18 @@ pre,
   padding-top: max(0.5rem, env(safe-area-inset-top));
 }
 
+.estm-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.estm-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Hairline card & surface system */
 .estm-card {
+  min-width: 0;
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 18px;
@@ -523,6 +567,7 @@ pre,
   padding: 0.625rem 0.875rem;
   font-size: 0.9375rem;
   width: 100%;
+  min-width: 0;
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -530,6 +575,16 @@ pre,
 .estm-input:focus {
   border-color: var(--blue);
   box-shadow: 0 0 0 3px var(--blue-soft);
+}
+
+/* Prevent automatic iOS Safari zoom on input focus while preserving compact sizes on tablet/desktop */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+  select,
+  textarea,
+  .estm-input {
+    font-size: 16px !important;
+  }
 }
 
 input[type="file"] {
@@ -891,6 +946,39 @@ textarea:focus-visible {
     0 10px 24px -6px rgba(6, 9, 34, 0.78),
     0 0 18px rgba(243, 178, 27, 0.55);
   animation: estm-ribbon-pop 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.45s both;
+}
+
+@media (max-width: 479px) {
+  .estm-vote-hero,
+  .estm-winner-stage {
+    border-radius: 20px;
+  }
+  .estm-winner-crest {
+    padding: 8px;
+  }
+  .estm-winner-halo-outer {
+    inset: -14px;
+  }
+  .estm-winner-orbit-outer {
+    inset: -10px;
+  }
+  .estm-winner-laurel {
+    bottom: -4px;
+    width: 30px;
+    height: 54px;
+  }
+  .estm-winner-laurel-left {
+    left: -10px;
+  }
+  .estm-winner-laurel-right {
+    right: -10px;
+  }
+  .estm-winner-ribbon {
+    margin-top: -14px;
+    font-size: 10px;
+    padding: 0.3rem 0.75rem;
+    max-width: calc(100% - 1rem);
+  }
 }
 
 .estm-winner-crest-card {

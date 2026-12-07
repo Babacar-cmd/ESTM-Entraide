@@ -20,14 +20,15 @@ export function AuthPage({
   const auth = useAuthController({ bootstrap, onSuccess, onToast });
 
   return (
-    <div className="min-h-screen flex flex-col justify-between px-4 py-5 md:px-8">
+    <div className="min-h-[100dvh] flex flex-col justify-between px-3.5 py-4 sm:px-6 sm:py-5 md:px-8">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-end gap-3">
         <div className="flex items-center gap-2">
           <PWAInstallButton compact />
           <button
             type="button"
             onClick={onToggleTheme}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--line-2)] bg-[var(--paper)] text-[var(--ink-2)] hover:text-[var(--blue)] transition-colors cursor-pointer"
+            aria-label="Changer de thème"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--line-2)] bg-[var(--paper)] text-[var(--ink-2)] hover:text-[var(--blue)] transition-colors cursor-pointer"
             title={`Thème : ${theme}`}
           >
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -35,17 +36,17 @@ export function AuthPage({
         </div>
       </header>
 
-      <main className="mx-auto my-6 grid w-full max-w-6xl items-center gap-8 lg:grid-cols-12">
+      <main className="mx-auto my-4 sm:my-6 grid w-full max-w-6xl items-center gap-6 lg:gap-8 lg:grid-cols-12">
         {/* Left animated portrait stage */}
-        <section className="lg:col-span-6 space-y-5">
+        <section className="lg:col-span-6 min-w-0 space-y-4 sm:space-y-5">
           <div>
             <span className="inline-block rounded-lg bg-[var(--blue-soft)] px-2.5 py-1 text-xs font-bold text-[var(--blue)]">
               Campus numérique ESTM
             </span>
-            <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight text-[var(--ink)] sm:text-5xl">
+            <h1 className="mt-2.5 sm:mt-3 font-display text-3xl min-[400px]:text-4xl font-extrabold tracking-tight text-[var(--ink)] sm:text-5xl">
               ESTM Entraide
             </h1>
-            <p className="mt-2.5 max-w-xl text-base leading-relaxed text-[var(--ink-2)]">
+            <p className="mt-2 sm:mt-2.5 max-w-xl text-sm sm:text-base leading-relaxed text-[var(--ink-2)]">
               Un espace pour poser tes questions, partager les ressources, monter des groupes de travail, joindre le
               Guichet et participer aux votes étudiants.
             </p>
@@ -55,7 +56,7 @@ export function AuthPage({
             ref={auth.stageRef}
             onPointerMove={auth.handleStageMove}
             onPointerLeave={auth.handleStageLeave}
-            className="estm-stage px-3 pt-16 sm:px-6 sm:pt-16"
+            className="estm-stage px-2.5 pt-14 sm:px-6 sm:pt-16"
           >
             <div className="estm-stage-aurora" aria-hidden="true" />
             <div className="estm-stage-sweep" aria-hidden="true" />
@@ -77,10 +78,10 @@ export function AuthPage({
             <span className="estm-spk" style={{ bottom: '28%', right: '8%', animationDelay: '1.2s', width: 11, height: 11 }} aria-hidden="true" />
 
             <div className="absolute inset-x-3 top-3 z-20 flex items-center justify-between gap-2">
-              <div className="rounded-xl bg-white/95 px-2.5 py-1.5 shadow-sm backdrop-blur-xs shrink-0">
+              <div className="rounded-xl bg-white/95 px-2 sm:px-2.5 py-1 sm:py-1.5 shadow-sm backdrop-blur-xs shrink-0">
                 <img src="/assets/aistudio/estm-logo_6eb15306.webp" alt="ESTM" className="h-4 sm:h-5 w-auto" />
               </div>
-              <div className="rounded-lg bg-white/15 border border-white/20 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs whitespace-nowrap">
+              <div className="rounded-lg bg-white/15 border border-white/20 px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold text-white backdrop-blur-xs truncate max-w-[175px] sm:max-w-none">
                 {bootstrap.promotions.length} promotions actives
               </div>
             </div>
@@ -94,7 +95,7 @@ export function AuthPage({
                   src="/assets/garcon-cutout.png"
                   alt="Étudiant ESTM"
                   referrerPolicy="no-referrer"
-                  className="estm-fig estm-fig-boy h-56 sm:h-72 w-auto object-contain select-none"
+                  className="estm-fig estm-fig-boy h-48 min-[400px]:h-56 sm:h-72 w-auto object-contain select-none"
                 />
               </div>
               <div className="estm-hero-slot w-[46%] max-w-[235px]">
@@ -105,7 +106,7 @@ export function AuthPage({
                   src="/assets/fille-cutout.png"
                   alt="Étudiante ESTM"
                   referrerPolicy="no-referrer"
-                  className="estm-fig estm-fig-girl h-56 sm:h-72 w-auto object-contain select-none"
+                  className="estm-fig estm-fig-girl h-48 min-[400px]:h-56 sm:h-72 w-auto object-contain select-none"
                 />
               </div>
             </div>
@@ -132,8 +133,8 @@ export function AuthPage({
         </section>
 
         {/* Right card: First-Run Clean Install OR Auth Modes */}
-        <section className="lg:col-span-6">
-          <div className="estm-card p-6 sm:p-7 shadow-lg">
+        <section className="lg:col-span-6 min-w-0">
+          <div className="estm-card p-4 min-[400px]:p-6 sm:p-7 shadow-lg">
             {!bootstrap.installed ? (
               <div className="space-y-4">
                 <div className="flex items-center gap-2.5 text-[var(--blue)]">
@@ -285,8 +286,8 @@ export function AuthPage({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-xs">
-                  <label className="flex items-center gap-2 font-medium text-[var(--ink-2)] cursor-pointer">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <label className="flex min-h-[36px] items-center gap-2 font-medium text-[var(--ink-2)] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={auth.remember}
@@ -313,7 +314,7 @@ export function AuthPage({
                   <button
                     type="submit"
                     disabled={auth.busy}
-                    className="estm-btn-primary px-6 py-2.5 text-sm whitespace-nowrap cursor-pointer"
+                    className="estm-btn-primary min-h-[44px] flex-1 min-[380px]:flex-initial px-6 py-2.5 text-sm whitespace-nowrap cursor-pointer"
                   >
                     {auth.busy ? 'Connexion...' : 'Se connecter'}
                   </button>
@@ -325,7 +326,7 @@ export function AuthPage({
                         auth.setInfo('');
                         auth.setMode('register');
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-2)] px-5 py-2.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper-2)] transition-colors whitespace-nowrap cursor-pointer"
+                      className="inline-flex min-h-[44px] flex-1 min-[380px]:flex-initial items-center justify-center gap-1.5 rounded-xl border border-[var(--line-2)] px-5 py-2.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper-2)] transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <UserPlus className="h-4 w-4" />
                       <span>Créer mon compte</span>
@@ -593,7 +594,7 @@ export function AuthPage({
                       Code de vérification à 6 chiffres
                     </label>
                     <input
-                      className="estm-input text-center font-mono text-xl font-bold tracking-[0.35em]"
+                      className="estm-input text-center font-mono text-lg sm:text-xl font-bold tracking-[0.25em] sm:tracking-[0.35em]"
                       type="text"
                       inputMode="numeric"
                       autoComplete="one-time-code"
@@ -636,9 +637,9 @@ export function AuthPage({
               )
             ) : auth.mode === 'forgot' ? (
               <form onSubmit={auth.handleForgot} noValidate className="space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="flex items-center gap-2 font-display text-xl font-bold">
-                    <KeyRound className="h-5 w-5 text-[var(--blue)]" /> Mot de passe oublié
+                    <KeyRound className="h-5 w-5 text-[var(--blue)] shrink-0" /> Mot de passe oublié
                   </h2>
                   <button
                     type="button"
@@ -647,7 +648,7 @@ export function AuthPage({
                       auth.setInfo('');
                       auth.setMode('login');
                     }}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--blue)] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--blue)] whitespace-nowrap cursor-pointer"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" /> Retour
                   </button>
@@ -671,7 +672,7 @@ export function AuthPage({
                   <button
                     type="submit"
                     disabled={auth.busy}
-                    className="estm-btn-primary px-5 py-2.5 text-sm whitespace-nowrap cursor-pointer"
+                    className="estm-btn-primary min-h-[44px] flex-1 min-[380px]:flex-initial px-5 py-2.5 text-sm whitespace-nowrap cursor-pointer"
                   >
                     {auth.busy ? 'Envoi en cours...' : 'Recevoir mon code'}
                   </button>
@@ -681,7 +682,7 @@ export function AuthPage({
                       auth.setErr('');
                       auth.setMode('reset');
                     }}
-                    className="rounded-xl border border-[var(--line-2)] px-4 py-2.5 text-sm font-semibold hover:bg-[var(--paper-2)] whitespace-nowrap cursor-pointer"
+                    className="min-h-[44px] flex-1 min-[380px]:flex-initial rounded-xl border border-[var(--line-2)] px-4 py-2.5 text-sm font-semibold hover:bg-[var(--paper-2)] whitespace-nowrap cursor-pointer"
                   >
                     J’ai déjà un code
                   </button>
@@ -807,7 +808,7 @@ export function AuthPage({
         </section>
       </main>
 
-      <footer className="mx-auto w-full max-w-6xl text-center text-xs text-[var(--ink-3)]">
+      <footer className="mx-auto w-full max-w-6xl px-2 pt-4 text-center text-[11px] sm:text-xs text-[var(--ink-3)]">
         ESTM Entraide · École Supérieure de Technologies et de Management — Dakar
       </footer>
     </div>

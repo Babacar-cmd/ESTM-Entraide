@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../models/apiClient';
 import { buildRouteUrl, parseRouteUrl, readInitialRoute } from '../models/navigationModel';
-import { showDeviceNotification } from '../models/deviceNotifications';
+import {
+  clearPushSyncCache,
+  getCurrentPushEndpoint,
+  isDeviceNotificationEnabled,
+  showDeviceNotification,
+  syncPushSubscription,
+} from '../models/deviceNotifications';
 import { initNotificationAudioUnlock, playNotificationSound } from '../models/notificationSound';
 import type { AppBootstrap, DeskType, PageId } from '../models/types';
 
@@ -90,6 +96,10 @@ export function useAppController() {
     const latest = res.latest_notification || null;
     const nextLatestId = latest?.id || 0;
     const prev = prevNotifRef.current;
+
+    if (res.push_vapid_public_key && typeof Notification !== 'undefined' && Notification.permission === 'granted' && isDeviceNotificationEnabled()) {
+      void syncPushSubscription(res.push_vapid_public_key, res.user.id);
+    }
 
     const triggerDeviceAndSound = () => {
       playNotificationSound();
@@ -234,6 +244,25 @@ export function useAppController() {
     navigateUrlRef.current = navigateUrl;
   }, [navigateUrl]);
 
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | null;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'estm-open-url' && data.url) {
+        navigateUrlRef.current(data.url);
+        return;
+      }
+      if (data.type === 'estm-push') {
+        if (document.visibilityState === 'visible') {
+          void loadBootstrap();
+        }
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, [loadBootstrap]);
+
   const openPost = useCallback(
     (postId: number) => {
       pushCurrentSnapshot();
@@ -334,7 +363,12 @@ export function useAppController() {
   const handleLogout = useCallback(async () => {
     let nextBootstrap: AppBootstrap | undefined;
     try {
-      const res = await apiFetch<{ ok?: boolean; bootstrap?: AppBootstrap }>('/api/auth/logout', { method: 'POST' });
+      const endpoint = await getCurrentPushEndpoint();
+      clearPushSyncCache();
+      const res = await apiFetch<{ ok?: boolean; bootstrap?: AppBootstrap }>('/api/auth/logout', {
+        method: 'POST',
+        body: endpoint ? { endpoint } : {},
+      });
       nextBootstrap = res.bootstrap;
     } catch {
       // Clear local session view even if request fails

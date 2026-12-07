@@ -343,6 +343,7 @@ export interface AppBootstrap {
     url: string;
     created_at: number;
   } | null;
+  push_vapid_public_key?: string;
   announcement: string;
   filieres: Filiere[];
   promotions: Promotion[];

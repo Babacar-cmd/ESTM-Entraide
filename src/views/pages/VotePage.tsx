@@ -447,9 +447,9 @@ export function VotePage({
   return (
     <div className="space-y-7">
       {/* Ceremonial Hero Header */}
-      <section className="estm-vote-hero p-6 sm:p-8">
+      <section className="estm-vote-hero p-4 sm:p-8">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3 max-w-2xl">
+          <div className="space-y-3 max-w-2xl min-w-0">
             <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-white/85">
               <span className="inline-flex items-center gap-1.5 text-amber-300">
                 <Vote className="h-4 w-4" />
@@ -556,7 +556,7 @@ export function VotePage({
 
       {/* Heroic Winner Spotlight after Proclamation */}
       {isProclaimed && primaryWinner && (
-        <section aria-label="Proclamation du vainqueur" className="estm-winner-stage p-6 sm:p-10">
+        <section aria-label="Proclamation du vainqueur" className="estm-winner-stage p-4 min-[420px]:p-6 sm:p-10">
           <div className="estm-winner-spotlight" aria-hidden="true" />
           <div className="estm-winner-rays" aria-hidden="true" />
           <div className="estm-winner-sweep" aria-hidden="true" />
@@ -570,13 +570,13 @@ export function VotePage({
           <span className="estm-winner-ember" style={{ bottom: '12%', left: '37%', animationDelay: '2.5s' }} aria-hidden="true" />
           <span className="estm-winner-ember" style={{ bottom: '16%', right: '22%', animationDelay: '0.9s' }} aria-hidden="true" />
 
-          <div className="relative z-10 flex flex-col items-center gap-8 lg:flex-row lg:items-center lg:gap-12">
+          <div className="relative z-10 flex flex-col items-center gap-6 sm:gap-8 lg:flex-row lg:items-center lg:gap-12">
             {/* Heroic Winner Photo Crest(s) */}
-            <div className="flex flex-wrap items-center justify-center gap-8 shrink-0">
+            <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-8 shrink-0">
               {winners.map((w) => (
                 <div key={w.id} className="estm-winner-hero-float">
-                  <div className="estm-winner-crown mb-3 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#fff0b3] via-[#f3b21b] to-[#c77d00] text-[#0f1738] border border-white/60">
-                    <Crown className="h-6 w-6" />
+                  <div className="estm-winner-crown mb-2 sm:mb-3 inline-flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#fff0b3] via-[#f3b21b] to-[#c77d00] text-[#0f1738] border border-white/60">
+                    <Crown className="h-5 w-5 sm:h-6 sm:w-6" />
                   </div>
 
                   <div className="estm-winner-crest">
@@ -648,7 +648,11 @@ export function VotePage({
                       <CandidatePortrait
                         photoId={w.photo_id}
                         name={w.name}
-                        className={winners.length > 1 ? 'h-44 w-44 sm:h-52 sm:w-52 rounded-full' : 'h-52 w-52 sm:h-60 sm:w-60 rounded-full'}
+                        className={
+                          winners.length > 1
+                            ? 'h-36 w-36 min-[420px]:h-44 min-[420px]:w-44 sm:h-52 sm:w-52 rounded-full'
+                            : 'h-40 w-40 min-[420px]:h-52 min-[420px]:w-52 sm:h-60 sm:w-60 rounded-full'
+                        }
                       />
                     </div>
                     <div className="estm-winner-photo-glint" aria-hidden="true" />
@@ -680,16 +684,16 @@ export function VotePage({
             </div>
 
             {/* Winner Proclamation Details */}
-            <div className="flex-1 text-center lg:text-left space-y-4">
+            <div className="flex-1 min-w-0 text-center lg:text-left space-y-4">
               <div className="inline-flex items-center gap-2 text-xs font-bold tracking-wide text-amber-300">
-                <Trophy className="h-4 w-4" />
+                <Trophy className="h-4 w-4 shrink-0" />
                 <span>
                   {winners.length > 1 ? 'Égalité en tête du scrutin' : 'Élu(e) à la présidence de l’ESTM'}
                 </span>
               </div>
 
               <div>
-                <h2 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-white [text-wrap:balance]">
+                <h2 className="font-display text-2xl min-[420px]:text-3xl sm:text-5xl font-extrabold tracking-tight text-white [text-wrap:balance]">
                   {winners.map((w) => w.name).join(' & ')}
                 </h2>
                 {primaryWinner.klass && (
@@ -698,12 +702,12 @@ export function VotePage({
               </div>
 
               {primaryWinner.slogan && (
-                <blockquote className="max-w-2xl text-base sm:text-lg italic leading-relaxed text-white/90">
+                <blockquote className="max-w-2xl text-sm sm:text-lg italic leading-relaxed text-white/90">
                   « {primaryWinner.slogan} »
                 </blockquote>
               )}
 
-              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-6 pt-2 border-t border-white/15">
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 sm:gap-6 pt-2 border-t border-white/15">
                 <div>
                   <div className="text-xs text-white/70">Suffrages obtenus</div>
                   <div className="font-mono text-2xl sm:text-3xl font-bold text-amber-300 tabular-nums">
@@ -794,7 +798,7 @@ export function VotePage({
             hint={isSupervisor ? 'Ajoute au moins deux candidats ci-dessous avant d’ouvrir le scrutin.' : undefined}
           />
         ) : (
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-5 sm:gap-6 md:grid-cols-2 xl:grid-cols-3">
             {(isProclaimed && winners.length > 0 ? otherCandidates : displayedCandidates).map((c, idx) => {
               const pct = totalBallots > 0 && c.votes !== undefined ? Math.round((c.votes * 100) / totalBallots) : 0;
               const isWinnerCard = winnerIds.has(c.id);
@@ -1161,7 +1165,7 @@ export function VotePage({
           <h2 className="flex items-center gap-2 font-display text-base font-bold">
             <Award className="h-4 w-4 text-[var(--blue)]" /> Participation par promotion
           </h2>
-          <div className="grid gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4">
             {election.by_level.map((b) => (
               <div key={b.level} className="estm-card-soft p-3 text-xs tabular-nums">
                 <div className="font-bold">{b.level}</div>
@@ -1253,12 +1257,12 @@ export function VotePage({
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="bg-[#0b1038] flex items-center justify-center max-h-[75vh] overflow-hidden">
+            <div className="bg-[#0b1038] flex items-center justify-center max-h-[75dvh] overflow-hidden">
               <img
                 src={photoZoom.url}
                 alt={photoZoom.name}
                 referrerPolicy="no-referrer"
-                className="max-h-[75vh] w-auto object-contain"
+                className="max-h-[75dvh] w-auto object-contain"
               />
             </div>
           </div>
@@ -1267,24 +1271,29 @@ export function VotePage({
 
       {pdfPreview && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-4"
           onClick={() => setPdfPreview(null)}
         >
           <div
-            className="estm-card flex h-[85vh] w-full max-w-4xl flex-col overflow-hidden"
+            className="estm-card flex h-[88dvh] w-full max-w-4xl flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
-              <span className="font-bold text-sm truncate">{pdfPreview.name}</span>
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
+              <span className="font-bold text-sm truncate min-w-0 flex-1">{pdfPreview.name}</span>
+              <div className="flex items-center gap-2 shrink-0">
                 <a
                   href={`${pdfPreview.url}?download=1`}
                   download={pdfPreview.name}
-                  className="rounded-lg bg-[var(--paper-2)] px-3 py-1 text-xs font-semibold"
+                  className="rounded-lg bg-[var(--paper-2)] px-3 py-1.5 text-xs font-semibold"
                 >
                   Télécharger
                 </a>
-                <button type="button" onClick={() => setPdfPreview(null)} className="p-1 cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => setPdfPreview(null)}
+                  aria-label="Fermer l'aperçu PDF"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--paper-2)] cursor-pointer"
+                >
                   <X className="h-4 w-4" />
                 </button>
               </div>

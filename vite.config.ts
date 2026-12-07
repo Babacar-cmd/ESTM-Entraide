@@ -22,6 +22,7 @@ export default defineConfig(() => {
           'assets/aistudio/icon-192_f588872b.png',
           'assets/aistudio/icon-512_1c9dc8aa.png',
           'assets/aistudio/icon-maskable-512_24a2a368.png',
+          'push-sw.js',
         ],
         manifest: {
           name: 'ESTM Entraide',
@@ -76,10 +77,11 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          importScripts: ['/push-sw.js'],
           globPatterns: ['**/*.{js,css,html,ico,png,webp,jpg,svg,woff2}'],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           navigateFallback: 'index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/push-sw\.js$/],
           runtimeCaching: [
             {
               urlPattern: ({url}) => url.pathname.startsWith('/api/'),

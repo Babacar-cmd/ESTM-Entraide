@@ -8,6 +8,9 @@ import {
   requestDeviceNotificationPermission,
   setDeviceNotificationEnabled,
   showDeviceNotification,
+  syncPushSubscription,
+  testServerPush,
+  unsubscribePushSubscription,
 } from '../../models/deviceNotifications';
 import {
   isNotificationSoundEnabled,
@@ -69,14 +72,14 @@ export function MembersPage({ bootstrap }: { bootstrap: AppBootstrap }) {
       ) : visible.length === 0 ? (
         <EmptyState icon={<Users className="h-6 w-6" />} title="Aucun membre trouvé" />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((m) => {
             const teamsUrl =
               m.id !== bootstrap.user?.id ? buildTeamsChatUrl(m.teams_email || '') : '';
             return (
-              <div key={m.id} className="estm-card p-4 flex flex-col justify-between gap-2.5">
-                <div className="space-y-2.5">
-                  <div className="flex items-center gap-3">
+              <div key={m.id} className="estm-card min-w-0 p-4 flex flex-col justify-between gap-2.5">
+                <div className="space-y-2.5 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0">
                     <Avatar name={m.name} />
                     <div className="min-w-0">
                       <div className="font-bold text-sm truncate">{m.name}</div>
@@ -119,10 +122,12 @@ export function MembersPage({ bootstrap }: { bootstrap: AppBootstrap }) {
 }
 
 export function NotificationsPage({
+  bootstrap,
   onRefreshBootstrap,
   onNavigateUrl,
   onToast,
 }: {
+  bootstrap: AppBootstrap;
   onRefreshBootstrap: () => Promise<void>;
   onNavigateUrl: (url: string) => void;
   onToast?: (msg: string, type?: 'ok' | 'err') => void;
@@ -173,13 +178,14 @@ export function NotificationsPage({
       if (perm === 'granted') {
         setDeviceOn(true);
         playNotificationSound(true);
+        await syncPushSubscription(bootstrap.push_vapid_public_key, bootstrap.user?.id, true);
         await showDeviceNotification({
           title: 'ESTM Entraide',
-          body: 'Les notifications sur l’écran de ton appareil sont activées avec le son.',
+          body: 'Les notifications s’afficheront sur ton appareil même lorsque l’application est fermée.',
           force: true,
           onNavigateUrl,
         });
-        onToast?.('Notifications sur l’écran activées.');
+        onToast?.('Notifications sur l’écran et en arrière-plan activées.');
       } else {
         onToast?.('Autorise les notifications dans les réglages du navigateur.', 'err');
       }
@@ -188,6 +194,11 @@ export function NotificationsPage({
     const next = !deviceOn;
     setDeviceOn(next);
     setDeviceNotificationEnabled(next);
+    if (next) {
+      await syncPushSubscription(bootstrap.push_vapid_public_key, bootstrap.user?.id, true);
+    } else {
+      await unsubscribePushSubscription();
+    }
     onToast?.(next ? 'Notifications sur l’écran activées.' : 'Notifications sur l’écran désactivées.');
   };
 
@@ -201,12 +212,24 @@ export function NotificationsPage({
     if (perm === 'granted') {
       setDeviceOn(true);
       setDeviceNotificationEnabled(true);
-      await showDeviceNotification({
-        title: 'Test · ESTM Entraide',
-        body: 'Les alertes s’affichent sur ton écran accompagnées du son.',
-        force: true,
-        onNavigateUrl,
-      });
+      await syncPushSubscription(bootstrap.push_vapid_public_key, bootstrap.user?.id, true);
+      const pushRes = await testServerPush();
+      if (pushRes.sent === 0) {
+        await showDeviceNotification({
+          title: 'Test · ESTM Entraide',
+          body: 'Les alertes s’affichent sur ton écran accompagnées du son.',
+          force: true,
+          onNavigateUrl,
+        });
+      } else {
+        await showDeviceNotification({
+          title: 'Test · ESTM Entraide',
+          body: 'Push temps réel + notification arrière-plan actifs.',
+          tag: `estm-test-local-${Date.now()}`,
+          force: true,
+          onNavigateUrl,
+        });
+      }
       onToast?.('Notification écran et son déclenchés.');
     } else {
       onToast?.('Son déclenché. Autorise les notifications dans le navigateur pour l’affichage écran.');
@@ -234,14 +257,14 @@ export function NotificationsPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold">Notifications</h1>
-          <p className="text-sm text-[var(--ink-2)]">Alertes écran + son pour Guichet, Entraide, Groupes et Vote Numérique.</p>
+          <p className="text-sm text-[var(--ink-2)]">Alertes écran + son pour Guichet, Entraide, Groupes et Vote Numérique, même application fermée.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {isDeviceNotificationSupported() && (
             <button
               type="button"
               onClick={handleToggleDevice}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer ${
                 devicePerm === 'granted' && deviceOn
                   ? 'border-[var(--ok)] bg-[var(--ok-soft)] text-[var(--ok)]'
                   : 'border-[var(--line-2)] text-[var(--ink-2)] hover:text-[var(--blue)]'
@@ -264,7 +287,7 @@ export function NotificationsPage({
           <button
             type="button"
             onClick={toggleSound}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer ${
               soundOn
                 ? 'border-[var(--blue)] bg-[var(--blue-soft)] text-[var(--blue)]'
                 : 'border-[var(--line-2)] text-[var(--ink-2)]'
@@ -276,7 +299,7 @@ export function NotificationsPage({
           <button
             type="button"
             onClick={handleTestNotification}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-2)] px-3 py-2 text-xs font-semibold text-[var(--ink-2)] hover:text-[var(--blue)] cursor-pointer"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--line-2)] px-3 py-2 text-xs font-semibold text-[var(--ink-2)] hover:text-[var(--blue)] whitespace-nowrap cursor-pointer"
           >
             <Bell className="h-3.5 w-3.5" /> Tester alerte + son
           </button>
@@ -286,7 +309,7 @@ export function NotificationsPage({
                 type="button"
                 disabled={busyAction !== null}
                 onClick={markAllRead}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-2)] px-3.5 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--line-2)] px-3.5 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
                 <CheckCheck className="h-3.5 w-3.5 text-[var(--blue)]" /> Tout marquer lu
               </button>
@@ -307,7 +330,7 @@ export function NotificationsPage({
                     setBusyAction(null);
                   }
                 }}
-                className="inline-flex items-center gap-1 rounded-xl border border-[var(--line-2)] px-3 py-2 text-xs font-semibold text-[var(--bad)] cursor-pointer disabled:opacity-50"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[var(--line-2)] px-3 py-2 text-xs font-semibold text-[var(--bad)] whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" /> {busyAction === 'clear-all' ? 'Suppression...' : 'Vider'}
               </button>
@@ -325,7 +348,7 @@ export function NotificationsPage({
           {items.map((n) => (
             <div
               key={n.id}
-              className={`estm-card flex items-start justify-between gap-3 p-4 ${
+              className={`estm-card flex items-start justify-between gap-2.5 sm:gap-3 p-3.5 sm:p-4 ${
                 n.read_at === 0 ? 'border-[var(--blue)] bg-[var(--blue-soft)]/30' : ''
               }`}
             >
@@ -341,21 +364,22 @@ export function NotificationsPage({
                   }
                   onNavigateUrl(n.url);
                 }}
-                className="flex-1 text-left cursor-pointer"
+                className="min-w-0 flex-1 text-left cursor-pointer"
               >
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-sm text-[var(--ink)]">{n.title}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-sm text-[var(--ink)] break-words">{n.title}</span>
                   {n.n > 1 && (
-                    <span className="rounded bg-[var(--blue)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                    <span className="shrink-0 rounded bg-[var(--blue)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                       {n.n}
                     </span>
                   )}
                 </div>
-                {n.body && <p className="mt-0.5 text-xs text-[var(--ink-2)]">{n.body}</p>}
+                {n.body && <p className="mt-0.5 text-xs text-[var(--ink-2)] break-words">{n.body}</p>}
                 <span className="mt-1 block text-[11px] text-[var(--ink-3)]">{ago(n.created_at)}</span>
               </button>
               <button
                 type="button"
+                aria-label="Supprimer la notification"
                 onClick={async () => {
                   const prev = items;
                   setItems((cur) => cur.filter((x) => x.id !== n.id));
@@ -367,7 +391,7 @@ export function NotificationsPage({
                     onToast?.((ex as Error).message, 'err');
                   }
                 }}
-                className="text-[var(--ink-3)] hover:text-[var(--bad)] cursor-pointer"
+                className="shrink-0 p-1.5 text-[var(--ink-3)] hover:text-[var(--bad)] cursor-pointer"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -476,12 +500,12 @@ export function ProfilePage({
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div className="estm-card p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
+      <div className="estm-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
           <Avatar name={me.name} size="lg" />
-          <div>
-            <h1 className="font-display text-xl font-extrabold">{me.name}</h1>
-            <p className="text-xs text-[var(--ink-3)]">{me.email}</p>
+          <div className="min-w-0">
+            <h1 className="font-display text-xl font-extrabold truncate">{me.name}</h1>
+            <p className="text-xs text-[var(--ink-3)] break-all">{me.email}</p>
             <div className="mt-1 flex flex-wrap gap-1.5">
               <ClassBadge klass={me.klass} role={me.role} staffRole={me.staff_role} />
               {promo && (
@@ -500,7 +524,7 @@ export function ProfilePage({
         <button
           type="button"
           onClick={onLogout}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-2)] px-4 py-2 text-xs font-bold text-[var(--bad)] hover:bg-[var(--bad-soft)] cursor-pointer"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--line-2)] px-4 py-2 text-xs font-bold text-[var(--bad)] hover:bg-[var(--bad-soft)] cursor-pointer shrink-0"
         >
           <LogOut className="h-4 w-4" /> Déconnexion
         </button>
@@ -550,7 +574,7 @@ export function ProfilePage({
                       key={s.id}
                       type="button"
                       onClick={() => setHelpIds((p) => (on ? p.filter((x) => x !== s.id) : [...p, s.id]))}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                      className={`min-h-[34px] rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
                         on ? 'bg-[var(--ok)] text-white' : 'bg-[var(--paper-2)] text-[var(--ink-2)]'
                       }`}
                     >
@@ -570,7 +594,7 @@ export function ProfilePage({
                       key={s.id}
                       type="button"
                       onClick={() => setNeedIds((p) => (on ? p.filter((x) => x !== s.id) : [...p, s.id]))}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                      className={`min-h-[34px] rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
                         on ? 'bg-[var(--blue)] text-white' : 'bg-[var(--paper-2)] text-[var(--ink-2)]'
                       }`}
                     >
@@ -588,7 +612,7 @@ export function ProfilePage({
         </button>
       </form>
 
-      <div className="estm-card p-5 space-y-4">
+      <div className="estm-card p-4 sm:p-5 space-y-4">
         <h2 className="font-display text-base font-bold">Apparence</h2>
         <div className="flex flex-wrap items-center gap-2">
           {([
@@ -600,7 +624,7 @@ export function ProfilePage({
               key={val}
               type="button"
               onClick={() => onSetTheme(val)}
-              className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
+              className={`min-h-[38px] rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
                 theme === val ? 'bg-[var(--blue)] text-white' : 'bg-[var(--paper-2)] text-[var(--ink-2)]'
               }`}
             >
@@ -608,7 +632,7 @@ export function ProfilePage({
             </button>
           ))}
         </div>
-        <div className="max-w-xs">
+        <div className="w-full max-w-xs">
           <PWAInstallButton />
         </div>
       </div>
@@ -618,7 +642,7 @@ export function ProfilePage({
           <Bell className="h-4 w-4 text-[var(--blue)]" /> Notifications écran & Son
         </h2>
         <p className="text-xs text-[var(--ink-2)]">
-          Affiche les notifications automatiques directement sur l’écran de ton appareil accompagnées d’un signal sonore (questions, guichet, groupes, vote, agenda).
+          Affiche les notifications automatiques directement sur l’écran de ton appareil accompagnées d’un signal sonore (questions, guichet, groupes, vote, agenda), même lorsque l’application installée est fermée.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           {isDeviceNotificationSupported() && (
@@ -631,9 +655,10 @@ export function ProfilePage({
                   if (perm === 'granted') {
                     setDeviceOn(true);
                     playNotificationSound(true);
+                    await syncPushSubscription(bootstrap.push_vapid_public_key, me.id, true);
                     await showDeviceNotification({
                       title: 'ESTM Entraide',
-                      body: 'Les notifications écran + son sont activées.',
+                      body: 'Les notifications écran, arrière-plan et son sont activées.',
                       force: true,
                     });
                     onToast('Notifications sur l’écran activées.');
@@ -645,6 +670,11 @@ export function ProfilePage({
                 const next = !deviceOn;
                 setDeviceOn(next);
                 setDeviceNotificationEnabled(next);
+                if (next) {
+                  await syncPushSubscription(bootstrap.push_vapid_public_key, me.id, true);
+                } else {
+                  await unsubscribePushSubscription();
+                }
                 onToast(next ? 'Notifications sur l’écran activées.' : 'Notifications sur l’écran coupées.');
               }}
               className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
@@ -699,11 +729,22 @@ export function ProfilePage({
               if (perm === 'granted') {
                 setDeviceOn(true);
                 setDeviceNotificationEnabled(true);
-                await showDeviceNotification({
-                  title: 'Test · ESTM Entraide',
-                  body: 'Voici comment s’affichent tes notifications avec le son.',
-                  force: true,
-                });
+                await syncPushSubscription(bootstrap.push_vapid_public_key, me.id, true);
+                const pushRes = await testServerPush();
+                if (pushRes.sent === 0) {
+                  await showDeviceNotification({
+                    title: 'Test · ESTM Entraide',
+                    body: 'Voici comment s’affichent tes notifications avec le son.',
+                    force: true,
+                  });
+                } else {
+                  await showDeviceNotification({
+                    title: 'Test · ESTM Entraide',
+                    body: 'Notification arrière-plan et alerte écran actives.',
+                    tag: `estm-test-local-${Date.now()}`,
+                    force: true,
+                  });
+                }
                 onToast('Alerte écran et son testés.');
               } else {
                 onToast('Son joué. Autorise les alertes écran dans le navigateur pour voir le bandeau.');
@@ -743,12 +784,12 @@ export function ProfilePage({
         </button>
       </form>
 
-      <form onSubmit={changeEmail} noValidate className="estm-card p-5 space-y-3">
+      <form onSubmit={changeEmail} noValidate className="estm-card p-4 sm:p-5 space-y-3">
         <h2 className="flex items-center gap-2 font-display text-base font-bold">
           <Mail className="h-4 w-4 text-[var(--blue)]" /> Mettre à jour mon e-mail
         </h2>
-        <p className="text-xs text-[var(--ink-2)]">
-          Adresse actuelle : <strong>{me.email}</strong>. Saisis une nouvelle adresse e-mail valide{me.role === 'student' || me.role === 'manager' ? ' autorisée pour ta classe' : ''}.
+        <p className="text-xs text-[var(--ink-2)] break-words">
+          Adresse actuelle : <strong className="break-all">{me.email}</strong>. Saisis une nouvelle adresse e-mail valide{me.role === 'student' || me.role === 'manager' ? ' autorisée pour ta classe' : ''}.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <input

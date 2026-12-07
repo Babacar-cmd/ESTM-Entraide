@@ -89,6 +89,9 @@ apiRouter.get('/members', communityCtrl.listMembers);
 apiRouter.get('/notifications', communityCtrl.listNotifications);
 apiRouter.post('/notifications/read', communityCtrl.markNotificationsRead);
 apiRouter.delete('/notifications/:id', communityCtrl.deleteNotification);
+apiRouter.post('/push/subscribe', communityCtrl.subscribePush);
+apiRouter.post('/push/unsubscribe', communityCtrl.unsubscribePush);
+apiRouter.post('/push/test', communityCtrl.testPush);
 
 apiRouter.post('/profile', communityCtrl.updateProfile);
 apiRouter.post('/profile/subjects', communityCtrl.updateProfileSubjects);

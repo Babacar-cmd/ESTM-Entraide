@@ -346,7 +346,7 @@ export function AdminPage({
     return (
       <div
         key={r.user_id}
-        className="estm-card-soft flex flex-col gap-3 p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+        className="estm-card-soft flex flex-col gap-3 p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between min-w-0"
       >
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -360,7 +360,7 @@ export function AdminPage({
               {r.code_plain}
             </span>
           </div>
-          <div className="text-[var(--ink-2)] font-mono truncate">{r.user_email}</div>
+          <div className="text-[var(--ink-2)] font-mono break-all sm:truncate">{r.user_email}</div>
           <div className="text-[11px] text-[var(--ink-3)] tabular-nums">
             {r.created_at ? `Demandé ${frDateTime(r.created_at)} · ` : ''}Expire {frDateTime(r.expires_at)}
           </div>
@@ -445,7 +445,7 @@ export function AdminPage({
         </button>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="estm-no-scrollbar flex gap-2 overflow-x-auto pb-1">
         {([
           ['overview', "Vue d'ensemble"],
           ['users', `Membres (${data.users.length})`],
@@ -459,7 +459,7 @@ export function AdminPage({
             key={k}
             type="button"
             onClick={() => setTab(k)}
-            className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+            className={`min-h-[38px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
               tab === k ? 'bg-[var(--blue)] text-white shadow-xs' : 'estm-card text-[var(--ink-2)] hover:text-[var(--ink)]'
             }`}
           >
@@ -470,7 +470,7 @@ export function AdminPage({
 
       {tab === 'overview' && (
         <div className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             {[
               ['Membres', data.stats.users],
               ['Publications', data.stats.posts],
@@ -479,8 +479,8 @@ export function AdminPage({
               ['Promotions', data.stats.promotions],
               ['Matières (espace)', bootstrap.subjects.length],
             ].map(([lbl, val]) => (
-              <div key={String(lbl)} className="estm-card p-4">
-                <div className="text-xs font-semibold text-[var(--ink-3)]">{lbl}</div>
+              <div key={String(lbl)} className="estm-card min-w-0 p-3.5 sm:p-4">
+                <div className="text-xs font-semibold text-[var(--ink-3)] truncate">{lbl}</div>
                 <div className="mt-1 font-display text-2xl font-extrabold tabular-nums">{val}</div>
               </div>
             ))}
@@ -516,11 +516,11 @@ export function AdminPage({
               <div className="space-y-2">
                 {pendingStudents.map((u) => (
                   <div key={u.id} className="estm-card-soft flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
-                    <div>
-                      <strong>{u.name}</strong> ({u.email}) · <strong>{u.level}</strong>{' '}
+                    <div className="min-w-0 break-words">
+                      <strong>{u.name}</strong> (<span className="break-all">{u.email}</span>) · <strong>{u.level}</strong>{' '}
                       {u.klass ? `Classe ${u.klass}` : ''}
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 shrink-0">
                       <button
                         type="button"
                         disabled={userBusy}
@@ -552,8 +552,8 @@ export function AdminPage({
               <div className="space-y-2">
                 {pendingStaff.map((u) => (
                   <div key={u.id} className="estm-card-soft flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
-                    <div>
-                      <strong>{u.name}</strong> ({u.email}) · Pôle {DESK_LABELS[u.staff_role] || u.staff_role}
+                    <div className="min-w-0 break-words">
+                      <strong>{u.name}</strong> (<span className="break-all">{u.email}</span>) · Pôle {DESK_LABELS[u.staff_role] || u.staff_role}
                     </div>
                     <div className="flex gap-2">
                       <button
@@ -687,7 +687,7 @@ export function AdminPage({
                             </span>
                           )}
                         </div>
-                        <div className="font-mono text-[var(--ink-3)] truncate">{u.email}</div>
+                        <div className="font-mono text-[var(--ink-3)] break-all sm:truncate">{u.email}</div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -768,7 +768,7 @@ export function AdminPage({
                                 <input
                                   type="email"
                                   required
-                                  className="estm-input flex-1 min-w-[200px] !py-1.5 !text-xs font-mono"
+                                  className="estm-input flex-1 min-w-0 sm:min-w-[200px] !py-1.5 !text-xs font-mono"
                                   value={editEmail}
                                   onChange={(e) => setEditEmail(e.target.value)}
                                   placeholder="etudiant@exemple.com"
@@ -801,7 +801,7 @@ export function AdminPage({
                               <div className="flex flex-wrap gap-2">
                                 <input
                                   type="text"
-                                  className="estm-input flex-1 min-w-[180px] !py-1.5 !text-xs font-mono"
+                                  className="estm-input flex-1 min-w-0 sm:min-w-[180px] !py-1.5 !text-xs font-mono"
                                   value={editKairosId}
                                   onChange={(e) => setEditKairosId(e.target.value)}
                                   placeholder="Ex. 202401234"
@@ -838,7 +838,7 @@ export function AdminPage({
                               <button
                                 type="button"
                                 onClick={() => setEditPassword(generateStrongTempPassword())}
-                                className="text-[11px] font-bold text-[var(--blue)] hover:underline cursor-pointer"
+                                className="text-[11px] font-bold text-[var(--blue)] hover:underline cursor-pointer shrink-0"
                               >
                                 Générer
                               </button>
@@ -847,7 +847,7 @@ export function AdminPage({
                               <input
                                 type="text"
                                 required
-                                className="estm-input flex-1 min-w-[180px] !py-1.5 !text-xs font-mono"
+                                className="estm-input flex-1 min-w-0 sm:min-w-[180px] !py-1.5 !text-xs font-mono"
                                 value={editPassword}
                                 onChange={(e) => setEditPassword(e.target.value)}
                                 placeholder="Min. 8 car. (lettre + chiffre)"
@@ -887,10 +887,10 @@ export function AdminPage({
 
                         {u.role !== 'admin' && u.role !== 'staff' && (
                           <div className="estm-card p-3.5 flex flex-wrap items-end gap-3">
-                            <div>
+                            <div className="w-full sm:w-auto">
                               <label className="mb-1 block text-[11px] font-bold text-[var(--ink-2)]">Promotion</label>
                               <select
-                                className="estm-input !w-auto !py-1.5 !text-xs"
+                                className="estm-input w-full sm:!w-auto !py-1.5 !text-xs"
                                 value={editPromo}
                                 onChange={(e) => {
                                   const nextPromo = e.target.value;
@@ -907,10 +907,10 @@ export function AdminPage({
                               </select>
                             </div>
                             {selectedPromoObj && selectedPromoObj.classes.length >= 2 && (
-                              <div>
+                              <div className="w-full sm:w-auto">
                                 <label className="mb-1 block text-[11px] font-bold text-[var(--ink-2)]">Classe</label>
                                 <select
-                                  className="estm-input !w-auto !py-1.5 !text-xs"
+                                  className="estm-input w-full sm:!w-auto !py-1.5 !text-xs"
                                   value={
                                     selectedPromoObj.classes.includes(editKlass)
                                       ? editKlass
@@ -1225,14 +1225,14 @@ export function AdminPage({
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="text"
-                      className="estm-input !w-44 font-mono text-xs"
+                      className="estm-input w-full sm:!w-44 font-mono text-xs"
                       value={quickKairos}
                       onChange={(e) => setQuickKairos(e.target.value)}
                       placeholder="Identifiant Kairos"
                     />
                     <input
                       type="email"
-                      className="estm-input flex-1 min-w-[210px] font-mono text-xs"
+                      className="estm-input flex-1 min-w-0 sm:min-w-[210px] font-mono text-xs"
                       value={quickEmail}
                       onChange={(e) => setQuickEmail(e.target.value)}
                       placeholder="etudiant@gmail.com ou autre e-mail"
@@ -1466,8 +1466,8 @@ export function AdminPage({
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <input type="file" accept="image/*" onChange={(e) => setPLogo(e.target.files?.[0] || null)} className="text-xs" />
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <input type="file" accept="image/*" onChange={(e) => setPLogo(e.target.files?.[0] || null)} className="max-w-full text-xs" />
                 <span className="text-[11px] text-[var(--ink-2)]">Logo attribué automatiquement si laissé vide</span>
               </div>
               <button
@@ -1640,9 +1640,9 @@ export function AdminPage({
               }}
               className="space-y-2.5"
             >
-              <div className="flex gap-2">
-                <input className="estm-input flex-1" required value={sName} onChange={(e) => setSName(e.target.value)} placeholder="Nom de la matière" />
-                <select className="estm-input !w-24" value={sHue} onChange={(e) => setSHue(e.target.value)}>
+              <div className="flex flex-col min-[420px]:flex-row gap-2">
+                <input className="estm-input min-w-0 flex-1" required value={sName} onChange={(e) => setSName(e.target.value)} placeholder="Nom de la matière" />
+                <select className="estm-input w-full min-[420px]:!w-28 shrink-0" value={sHue} onChange={(e) => setSHue(e.target.value)}>
                   {[0, 1, 2, 3, 4, 5, 6, 7].map((h) => (
                     <option key={h} value={h}>
                       Couleur {h + 1}
@@ -1650,9 +1650,9 @@ export function AdminPage({
                   ))}
                 </select>
               </div>
-              <div className="flex gap-2">
-                <input className="estm-input flex-1" value={sDesc} onChange={(e) => setSDesc(e.target.value)} placeholder="Description courte" />
-                <button type="submit" disabled={creatingSubj} className="estm-btn-primary px-4 py-2 text-xs cursor-pointer">
+              <div className="flex flex-col min-[420px]:flex-row gap-2">
+                <input className="estm-input min-w-0 flex-1" value={sDesc} onChange={(e) => setSDesc(e.target.value)} placeholder="Description courte" />
+                <button type="submit" disabled={creatingSubj} className="estm-btn-primary shrink-0 px-4 py-2 text-xs cursor-pointer">
                   {creatingSubj ? '...' : 'Ajouter'}
                 </button>
               </div>
@@ -1660,8 +1660,8 @@ export function AdminPage({
 
             <div className="space-y-1.5">
               {bootstrap.subjects.map((s) => (
-                <div key={s.id} className="estm-card-soft flex items-center justify-between px-3 py-2 text-xs">
-                  <div>
+                <div key={s.id} className="estm-card-soft flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                  <div className="min-w-0 break-words">
                     <strong>{s.name}</strong>
                     {s.description && <span className="ml-2 text-[var(--ink-3)]">{s.description}</span>}
                   </div>
@@ -1675,7 +1675,7 @@ export function AdminPage({
                         onToast((ex as Error).message, 'err');
                       }
                     }}
-                    className="text-[var(--bad)] cursor-pointer"
+                    className="shrink-0 p-1 text-[var(--bad)] cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -1704,11 +1704,11 @@ export function AdminPage({
                   setCreatingFiliere(false);
                 }
               }}
-              className="flex gap-2"
+              className="flex flex-col min-[420px]:flex-row gap-2"
             >
-              <input className="estm-input !w-28" required value={fCode} onChange={(e) => setFCode(e.target.value)} placeholder="Code" />
-              <input className="estm-input flex-1" required value={fName} onChange={(e) => setFName(e.target.value)} placeholder="Intitulé" />
-              <button type="submit" disabled={creatingFiliere} className="estm-btn-primary px-4 py-2 text-xs cursor-pointer">
+              <input className="estm-input w-full min-[420px]:!w-28 shrink-0" required value={fCode} onChange={(e) => setFCode(e.target.value)} placeholder="Code" />
+              <input className="estm-input min-w-0 flex-1" required value={fName} onChange={(e) => setFName(e.target.value)} placeholder="Intitulé" />
+              <button type="submit" disabled={creatingFiliere} className="estm-btn-primary shrink-0 px-4 py-2 text-xs cursor-pointer">
                 {creatingFiliere ? '...' : 'Ajouter'}
               </button>
             </form>
@@ -1919,8 +1919,8 @@ export function AdminPage({
             </div>
 
             <div className="space-y-2 pt-2 border-t border-[var(--line)]">
-              <div className="flex flex-wrap items-center gap-2">
-                <Database className="h-4 w-4 text-[var(--blue)]" />
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <Database className="h-4 w-4 text-[var(--blue)] shrink-0" />
                 <input
                   type="file"
                   accept=".json,.sqlite,.db,.sqlite3,application/json"
@@ -1928,7 +1928,7 @@ export function AdminPage({
                     setRestoreFile(e.target.files?.[0] || null);
                     setRestoreFeedback(null);
                   }}
-                  className="text-xs"
+                  className="max-w-full text-xs"
                 />
                 <button
                   type="button"
@@ -1989,19 +1989,19 @@ export function AdminPage({
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
-            <div className="estm-card p-5 space-y-3">
+            <div className="estm-card min-w-0 p-4 sm:p-5 space-y-3">
               <h3 className="font-display text-sm font-bold">Journal de sécurité ({data.security_log.length})</h3>
               <div className="max-h-72 overflow-y-auto divide-y divide-[var(--line)] text-xs">
                 {data.security_log.length === 0 ? (
                   <p className="py-4 text-[var(--ink-3)]">Aucun événement enregistré.</p>
                 ) : (
                   data.security_log.map((s) => (
-                    <div key={s.id} className="flex flex-wrap justify-between gap-2 py-2">
-                      <span>
+                    <div key={s.id} className="flex flex-wrap justify-between gap-2 py-2 min-w-0">
+                      <span className="min-w-0 break-words">
                         <strong className="font-mono text-[var(--blue)]">{s.kind}</strong> · {s.detail}{' '}
                         {s.user_name ? `(${s.user_name})` : ''}
                       </span>
-                      <span className="text-[var(--ink-3)] tabular-nums">
+                      <span className="text-[var(--ink-3)] tabular-nums shrink-0">
                         {s.ip} · {frDateTime(s.ts)}
                       </span>
                     </div>
@@ -2010,18 +2010,18 @@ export function AdminPage({
               </div>
             </div>
 
-            <div className="estm-card p-5 space-y-3">
+            <div className="estm-card min-w-0 p-4 sm:p-5 space-y-3">
               <h3 className="font-display text-sm font-bold">Journal d’audit administratif ({data.audit_log.length})</h3>
               <div className="max-h-72 overflow-y-auto divide-y divide-[var(--line)] text-xs">
                 {data.audit_log.length === 0 ? (
                   <p className="py-4 text-[var(--ink-3)]">Aucune action d’audit récente.</p>
                 ) : (
                   data.audit_log.map((a) => (
-                    <div key={a.id} className="flex flex-wrap justify-between gap-2 py-2">
-                      <span>
+                    <div key={a.id} className="flex flex-wrap justify-between gap-2 py-2 min-w-0">
+                      <span className="min-w-0 break-words">
                         <strong>{a.actor_name}</strong> · <code className="font-mono">{a.action}</code> · {a.detail}
                       </span>
-                      <span className="text-[var(--ink-3)] tabular-nums">
+                      <span className="text-[var(--ink-3)] tabular-nums shrink-0">
                         {a.promo} · {frDateTime(a.created_at)}
                       </span>
                     </div>
@@ -2134,7 +2134,7 @@ export function AnneePage({
                       {p.name} <span className="text-xs font-normal text-[var(--ink-3)]">({stu.length} étudiant(s))</span>
                     </div>
                     <select
-                      className="estm-input !w-auto !py-1.5 !text-xs"
+                      className="estm-input w-full sm:!w-auto max-w-full !py-1.5 !text-xs"
                       value={cfg.to}
                       onChange={(e) =>
                         setPlan((prev) => ({ ...prev, [p.code]: { ...cfg, to: e.target.value } }))

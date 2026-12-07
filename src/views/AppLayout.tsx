@@ -34,6 +34,7 @@ import {
   isDeviceNotificationSupported,
   requestDeviceNotificationPermission,
   showDeviceNotification,
+  syncPushSubscription,
 } from '../models/deviceNotifications';
 import { playNotificationSound, setNotificationSoundEnabled } from '../models/notificationSound';
 import {
@@ -104,7 +105,7 @@ export function ToastBanner({ toast }: { toast: ToastState }) {
   return (
     <div
       role="status"
-      className={`fixed bottom-20 lg:bottom-6 right-4 z-50 rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-xl ${
+      className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6 right-3 sm:right-4 left-3 sm:left-auto z-50 max-w-sm rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-xl ${
         toast.type === 'err' ? 'bg-[var(--bad)]' : 'bg-[var(--ok)]'
       }`}
     >
@@ -189,13 +190,14 @@ export function AppLayout({
     if (perm === 'granted') {
       setNotificationSoundEnabled(true);
       playNotificationSound(true);
+      await syncPushSubscription(bootstrap.push_vapid_public_key, user.id, true);
       await showDeviceNotification({
         title: 'ESTM Entraide',
-        body: 'Les notifications s’afficheront désormais sur ton écran avec le son.',
+        body: 'Les notifications s’afficheront sur ton écran avec le son, même application fermée.',
         force: true,
         onNavigateUrl,
       });
-      onToast('Notifications écran et son activés.');
+      onToast('Notifications écran et arrière-plan activées.');
     } else {
       onToast('Autorise les notifications dans ton navigateur pour les recevoir sur l’écran.', 'err');
     }
@@ -266,7 +268,14 @@ export function AppLayout({
       case 'members':
         return <MembersPage bootstrap={bootstrap} />;
       case 'notifications':
-        return <NotificationsPage onRefreshBootstrap={onRefreshBootstrap} onNavigateUrl={onNavigateUrl} onToast={onToast} />;
+        return (
+          <NotificationsPage
+            bootstrap={bootstrap}
+            onRefreshBootstrap={onRefreshBootstrap}
+            onNavigateUrl={onNavigateUrl}
+            onToast={onToast}
+          />
+        );
       case 'profile':
         return (
           <ProfilePage
@@ -303,12 +312,12 @@ export function AppLayout({
   };
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-[100dvh] flex flex-col">
       <OfflineIndicator />
 
-      <div className="flex flex-1">
+      <div className="flex flex-1 min-w-0">
         {/* Desktop Sidebar */}
-        <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[272px] lg:shrink-0 lg:flex-col border-r border-[var(--line)] bg-[var(--paper)] p-4">
+        <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-[100dvh] lg:w-60 xl:w-[272px] lg:shrink-0 lg:flex-col border-r border-[var(--line)] bg-[var(--paper)] p-3.5 xl:p-4">
           <div className="flex items-center justify-between gap-2 pb-4 border-b border-[var(--line)]">
             <button type="button" onClick={() => onNavigate('home')} className="flex items-center gap-2.5 text-left min-w-0 cursor-pointer">
               <img src="/assets/aistudio/icon-192_f588872b.png" alt="ESTM" className="h-9 w-9 rounded-xl shadow-xs shrink-0" />
@@ -419,33 +428,39 @@ export function AppLayout({
 
         {/* Main Column */}
         <div className="flex flex-1 flex-col min-w-0">
-          {/* Mobile Top Header */}
-          <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--paper)]/95 px-4 py-2.5 backdrop-blur-sm pt-safe">
-            <button type="button" onClick={() => onNavigate('home')} className="flex items-center gap-2 cursor-pointer">
-              <img src="/assets/aistudio/icon-192_f588872b.png" alt="ESTM" className="h-8 w-8 rounded-lg" />
-              <div className="text-left">
-                <div className="font-display text-sm font-extrabold leading-tight">ESTM Entraide</div>
-                <div className="text-[10px] text-[var(--ink-3)]">{spaceLabel}</div>
+          {/* Mobile & Tablet Top Header */}
+          <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--paper)]/95 px-3 sm:px-5 py-2 backdrop-blur-sm pt-safe">
+            <button
+              type="button"
+              onClick={() => onNavigate('home')}
+              className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+            >
+              <img src="/assets/aistudio/icon-192_f588872b.png" alt="ESTM" className="h-8 w-8 rounded-lg shrink-0" />
+              <div className="min-w-0">
+                <div className="font-display text-sm font-extrabold leading-tight truncate">ESTM Entraide</div>
+                <div className="text-[10px] text-[var(--ink-3)] truncate">{spaceLabel}</div>
               </div>
             </button>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
               <PWAInstallButton compact />
               <button
                 type="button"
                 onClick={onToggleTheme}
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--ink-2)] hover:bg-[var(--paper-2)] cursor-pointer"
+                aria-label="Changer de thème"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ink-2)] hover:bg-[var(--paper-2)] cursor-pointer"
               >
                 {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('notifications')}
-                className="relative flex h-9 w-9 items-center justify-center rounded-xl text-[var(--ink-2)] hover:bg-[var(--paper-2)] cursor-pointer"
+                aria-label="Notifications"
+                className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ink-2)] hover:bg-[var(--paper-2)] cursor-pointer"
               >
                 <Bell className="h-4 w-4" />
                 {bootstrap.unread_notifications > 0 && (
-                  <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--bad)] px-1 font-mono text-[9px] font-bold text-white">
+                  <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--bad)] px-1 font-mono text-[9px] font-bold text-white">
                     {bootstrap.unread_notifications}
                   </span>
                 )}
@@ -453,19 +468,20 @@ export function AppLayout({
               <button
                 type="button"
                 onClick={() => onNavigate('profile')}
-                className="flex h-9 w-9 items-center justify-center rounded-xl hover:bg-[var(--paper-2)] cursor-pointer"
+                aria-label="Mon profil"
+                className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-[var(--paper-2)] cursor-pointer"
               >
                 <Avatar name={user.name} size="sm" />
               </button>
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-24 lg:px-8 lg:py-7 lg:pb-10">
+          <main className="mx-auto w-full max-w-7xl flex-1 px-3.5 sm:px-6 py-4 sm:py-5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:px-8 lg:py-7 lg:pb-10">
             {isDeviceNotificationSupported() && devicePerm === 'default' && !notifPromptDismissed && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line-2)] bg-[var(--paper)] px-4 py-3 shadow-xs">
-                <div className="flex items-center gap-2.5 text-xs text-[var(--ink-2)]">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line-2)] bg-[var(--paper)] px-3.5 sm:px-4 py-3 shadow-xs">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5 text-xs text-[var(--ink-2)]">
                   <Smartphone className="h-4 w-4 text-[var(--blue)] shrink-0" />
-                  <span>Active les notifications sur l’écran de ton appareil avec signal sonore.</span>
+                  <span className="min-w-0">Active les notifications sur ton appareil (même application fermée) avec signal sonore.</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -522,24 +538,24 @@ export function AppLayout({
       </div>
 
       {/* Mobile Bottom Tab Bar */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 flex items-center justify-around border-t border-[var(--line)] bg-[var(--paper)]/95 px-1 pt-1.5 pb-safe backdrop-blur-sm">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 flex items-center justify-around border-t border-[var(--line)] bg-[var(--paper)]/95 px-1 pt-1 pb-safe backdrop-blur-sm">
         {navPrimary.slice(0, 4).map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => onNavigate(item.id)}
-            className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-bold cursor-pointer ${
+            className={`flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-bold cursor-pointer ${
               page === item.id ? 'text-[var(--blue)]' : 'text-[var(--ink-3)]'
             }`}
           >
             <NavIcon iconKey={item.iconKey} />
-            <span className="truncate max-w-[70px]">{item.label}</span>
+            <span className="truncate max-w-full">{item.label}</span>
           </button>
         ))}
         <button
           type="button"
           onClick={() => onSetMoreOpen(true)}
-          className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-bold cursor-pointer ${
+          className={`flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-bold cursor-pointer ${
             moreOpen ? 'text-[var(--blue)]' : 'text-[var(--ink-3)]'
           }`}
         >
@@ -551,16 +567,21 @@ export function AppLayout({
       {/* Mobile "Plus" Drawer */}
       {moreOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-xs"
+          className="lg:hidden fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-xs"
           onClick={() => onSetMoreOpen(false)}
         >
           <div
-            className="w-full rounded-t-3xl bg-[var(--paper)] p-5 pb-safe max-h-[82vh] overflow-y-auto space-y-4"
+            className="w-full sm:max-w-xl rounded-t-3xl bg-[var(--paper)] p-4 sm:p-5 pb-safe max-h-[85dvh] overflow-y-auto space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
               <span className="font-display text-base font-bold">Menu ESTM Entraide</span>
-              <button type="button" onClick={() => onSetMoreOpen(false)} className="p-1.5 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => onSetMoreOpen(false)}
+                aria-label="Fermer le menu"
+                className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-[var(--paper-2)] cursor-pointer"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -576,14 +597,14 @@ export function AppLayout({
               </select>
             )}
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-2">
               {[...navPrimary.slice(4), ...navSecondary, { id: 'profile' as PageId, label: 'Mon Profil', iconKey: 'profile' as NavIconKey }].map(
                 (item) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => onNavigate(item.id)}
-                    className={`flex items-center gap-2 rounded-xl px-3 py-3 text-xs font-bold text-left cursor-pointer ${
+                    className={`flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold text-left cursor-pointer ${
                       page === item.id ? 'bg-[var(--blue)] text-white' : 'bg-[var(--paper-2)] text-[var(--ink)]'
                     }`}
                   >

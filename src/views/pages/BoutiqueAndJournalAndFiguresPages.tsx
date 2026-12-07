@@ -202,12 +202,12 @@ export function BoutiquePage({
               <article
                 key={item.id}
                 id={`item-${item.id}`}
-                className={`estm-card p-5 space-y-3 ${
+                className={`estm-card min-w-0 p-4 sm:p-5 space-y-3 ${
                   selectedItemId === item.id ? 'ring-2 ring-[var(--blue)] border-[var(--blue)]' : ''
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       {item.price && (
                         <span className="rounded-lg bg-[var(--gold-soft)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--s7)]">
@@ -218,8 +218,8 @@ export function BoutiquePage({
                         <Clock className="h-3 w-3" /> {leftHrs}h restantes
                       </span>
                     </div>
-                    <h3 className="mt-1.5 font-display text-lg font-bold text-[var(--ink)]">{item.title}</h3>
-                    <p className="text-xs text-[var(--ink-3)]">
+                    <h3 className="mt-1.5 font-display text-lg font-bold text-[var(--ink)] break-words">{item.title}</h3>
+                    <p className="text-xs text-[var(--ink-3)] truncate">
                       {item.user_name} {item.owner_level ? `· ${item.owner_level}` : ''}
                     </p>
                   </div>
@@ -236,7 +236,7 @@ export function BoutiquePage({
                           onToast((ex as Error).message, 'err');
                         }
                       }}
-                      className="text-[var(--bad)] cursor-pointer"
+                      className="shrink-0 p-1 text-[var(--bad)] cursor-pointer"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -246,7 +246,7 @@ export function BoutiquePage({
                 {item.body && <MarkdownBody text={item.body} />}
                 <FileAttachments files={item.files} />
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--line)]">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[var(--line)]">
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -271,7 +271,7 @@ export function BoutiquePage({
                           onToast((ex as Error).message, 'err');
                         }
                       }}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[var(--paper-2)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[var(--paper-2)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
                     >
                       <Heart className={`h-3.5 w-3.5 ${item.liked ? 'fill-rose-500 text-rose-500' : ''}`} />
                       {item.likes_count}
@@ -279,7 +279,7 @@ export function BoutiquePage({
                     <button
                       type="button"
                       onClick={() => shareItem(item)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[var(--paper-2)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[var(--paper-2)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
                     >
                       <Share2 className="h-3.5 w-3.5" /> Partager
                     </button>
@@ -288,9 +288,9 @@ export function BoutiquePage({
                     href={`https://wa.me/${item.whatsapp}?text=${encodeURIComponent(`Bonjour, je viens d'ESTM Entraide pour : ${item.title}`)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                    className="inline-flex min-h-[40px] w-full min-[420px]:w-auto max-w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
                   >
-                    <MessageCircle className="h-3.5 w-3.5" /> WhatsApp ({waDisplay(item.whatsapp)})
+                    <MessageCircle className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">WhatsApp ({waDisplay(item.whatsapp)})</span>
                   </a>
                 </div>
               </article>
@@ -432,11 +432,11 @@ export function JournalPage({
         </form>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="estm-no-scrollbar flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
         <button
           type="button"
           onClick={() => setCat('all')}
-          className={`rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap cursor-pointer ${
+          className={`min-h-[36px] shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap cursor-pointer ${
             cat === 'all' ? 'bg-[var(--blue)] text-white' : 'estm-card text-[var(--ink-2)]'
           }`}
         >
@@ -447,7 +447,7 @@ export function JournalPage({
             key={k}
             type="button"
             onClick={() => setCat(k)}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap cursor-pointer ${
+            className={`min-h-[36px] shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap cursor-pointer ${
               cat === k ? 'bg-[var(--blue)] text-white' : 'estm-card text-[var(--ink-2)]'
             }`}
           >
@@ -463,13 +463,13 @@ export function JournalPage({
       ) : (
         <div className="space-y-4">
           {visible.map((p) => (
-            <article key={p.id} className="estm-card p-5 space-y-3">
+            <article key={p.id} className="estm-card min-w-0 p-4 sm:p-5 space-y-3">
               <div className="flex items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <span className="inline-block rounded-lg bg-[var(--blue-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--blue)]">
                     {JOURNAL_CATS[p.category]}
                   </span>
-                  <h2 className="mt-1.5 font-display text-xl font-bold text-[var(--ink)]">{p.title}</h2>
+                  <h2 className="mt-1.5 font-display text-lg sm:text-xl font-bold text-[var(--ink)] break-words">{p.title}</h2>
                   <p className="text-xs text-[var(--ink-3)]">
                     {p.author_name} · {ago(p.created_at)}
                   </p>
@@ -487,7 +487,7 @@ export function JournalPage({
                         onToast((ex as Error).message, 'err');
                       }
                     }}
-                    className="text-[var(--bad)] cursor-pointer"
+                    className="shrink-0 p-1 text-[var(--bad)] cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -636,7 +636,7 @@ export function FiguresPage({
               accept="image/*"
               required
               onChange={(e) => setPhoto(e.target.files?.[0] || null)}
-              className="text-xs"
+              className="max-w-full text-xs"
             />
           </div>
           <div className="flex justify-end gap-2">
@@ -654,14 +654,14 @@ export function FiguresPage({
         </form>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="estm-no-scrollbar flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
         <button
           type="button"
           onClick={() => {
             setCat('all');
             setActiveIdx(0);
           }}
-          className={`rounded-xl px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
+          className={`min-h-[36px] shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap cursor-pointer ${
             cat === 'all' ? 'bg-[var(--blue)] text-white' : 'estm-card text-[var(--ink-2)]'
           }`}
         >
@@ -675,7 +675,7 @@ export function FiguresPage({
               setCat(k);
               setActiveIdx(0);
             }}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
+            className={`min-h-[36px] shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap cursor-pointer ${
               cat === k ? 'bg-[var(--blue)] text-white' : 'estm-card text-[var(--ink-2)]'
             }`}
           >
@@ -694,19 +694,19 @@ export function FiguresPage({
         />
       ) : (
         <div className="space-y-4">
-          <div className="estm-card p-6 grid gap-6 md:grid-cols-12 items-center">
+          <div className="estm-card p-4 sm:p-6 grid gap-5 sm:gap-6 md:grid-cols-12 items-center">
             <div className="md:col-span-5 flex justify-center">
               {active.photo_id ? (
                 <img
                   src={`/api/files/${active.photo_id}`}
                   alt={active.name}
-                  className="h-72 w-60 rounded-2xl object-cover border border-[var(--line)] shadow-md"
+                  className="h-60 w-48 min-[400px]:h-72 min-[400px]:w-60 max-w-full rounded-2xl object-cover border border-[var(--line)] shadow-md"
                 />
               ) : (
-                <div className="h-72 w-60 rounded-2xl bg-[var(--paper-2)]" />
+                <div className="h-60 w-48 min-[400px]:h-72 min-[400px]:w-60 max-w-full rounded-2xl bg-[var(--paper-2)]" />
               )}
             </div>
-            <div className="md:col-span-7 space-y-3">
+            <div className="md:col-span-7 min-w-0 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="rounded-lg bg-[var(--gold-soft)] px-2.5 py-1 text-xs font-bold text-[var(--s7)]">
                   {FIG_CATS[active.category]}
@@ -724,16 +724,16 @@ export function FiguresPage({
                         onToast((ex as Error).message, 'err');
                       }
                     }}
-                    className="text-[var(--bad)] cursor-pointer"
+                    className="shrink-0 p-1 text-[var(--bad)] cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
                 )}
               </div>
-              <h2 className="font-display text-2xl font-extrabold text-[var(--ink)]">{active.name}</h2>
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[var(--ink)] break-words">{active.name}</h2>
               {active.role && <p className="text-sm font-semibold text-[var(--blue)]">{active.role}</p>}
               {active.quote && (
-                <blockquote className="rounded-xl bg-[var(--paper-2)] p-4 text-sm italic text-[var(--ink-2)]">
+                <blockquote className="rounded-xl bg-[var(--paper-2)] p-3.5 sm:p-4 text-sm italic text-[var(--ink-2)] break-words">
                   « {active.quote} »
                 </blockquote>
               )}
@@ -742,8 +742,9 @@ export function FiguresPage({
                 <div className="flex items-center gap-3 pt-2">
                   <button
                     type="button"
+                    aria-label="Portrait précédent"
                     onClick={() => setActiveIdx((i) => (i - 1 + filtered.length) % filtered.length)}
-                    className="rounded-xl border border-[var(--line-2)] p-2 hover:bg-[var(--paper-2)] cursor-pointer"
+                    className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-[var(--line-2)] p-2 hover:bg-[var(--paper-2)] cursor-pointer"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -752,8 +753,9 @@ export function FiguresPage({
                   </span>
                   <button
                     type="button"
+                    aria-label="Portrait suivant"
                     onClick={() => setActiveIdx((i) => (i + 1) % filtered.length)}
-                    className="rounded-xl border border-[var(--line-2)] p-2 hover:bg-[var(--paper-2)] cursor-pointer"
+                    className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-[var(--line-2)] p-2 hover:bg-[var(--paper-2)] cursor-pointer"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -763,13 +765,13 @@ export function FiguresPage({
           </div>
 
           {filtered.length > 1 && (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
+            <div className="grid grid-cols-2 min-[420px]:grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
               {filtered.map((fig, idx) => (
                 <button
                   key={fig.id}
                   type="button"
                   onClick={() => setActiveIdx(idx)}
-                  className={`estm-card p-2 text-left cursor-pointer transition-all ${
+                  className={`estm-card min-w-0 p-2 text-left cursor-pointer transition-all ${
                     idx === safeIdx ? 'ring-2 ring-[var(--blue)]' : 'opacity-75 hover:opacity-100'
                   }`}
                 >
