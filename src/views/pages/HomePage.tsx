@@ -119,20 +119,22 @@ export function HomePage({
                 Vue en direct du Guichet, des inscriptions, des tâches de l’équipe et du Vote Numérique.
               </p>
             </div>
-            <div className="flex w-full sm:w-auto flex-wrap items-center gap-2.5 shrink-0">
+            <div className="grid w-full grid-cols-1 min-[430px]:grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               <button
                 type="button"
                 onClick={() => onNavigate('guichet')}
-                className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#141d75] shadow-md transition-transform hover:-translate-y-0.5 active:scale-[0.98] whitespace-nowrap cursor-pointer"
+                className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#141d75] shadow-md transition-transform hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
               >
-                <Inbox className="h-4 w-4" /> Ouvrir le Guichet
+                <Inbox className="h-4 w-4 shrink-0" />
+                <span>Ouvrir le Guichet</span>
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('journal')}
-                className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 whitespace-nowrap cursor-pointer"
+                className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 cursor-pointer"
               >
-                <Newspaper className="h-4 w-4" /> Publier au Journal
+                <Newspaper className="h-4 w-4 shrink-0" />
+                <span>Publier au Journal</span>
               </button>
             </div>
           </div>
@@ -308,27 +310,30 @@ export function HomePage({
             </div>
           </div>
 
-          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2.5">
             <button
               type="button"
               onClick={() => onNavigate('help')}
-              className="inline-flex min-h-[44px] flex-1 min-[420px]:flex-initial items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#141d75] shadow-md transition-transform hover:-translate-y-0.5 active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
+              className="col-span-2 sm:col-span-1 inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#141d75] shadow-md transition-transform hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
             >
-              <HelpCircle className="h-4 w-4" /> Poser une question
+              <HelpCircle className="h-4 w-4 shrink-0" />
+              <span>Poser une question</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigate('rooms')}
-              className="inline-flex min-h-[44px] flex-1 min-[420px]:flex-initial items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 cursor-pointer"
             >
-              <MessageSquare className="h-4 w-4" /> Salons
+              <MessageSquare className="h-4 w-4 shrink-0" />
+              <span>Salons</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigate('vote')}
-              className="inline-flex min-h-[44px] flex-1 min-[420px]:flex-initial items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 cursor-pointer"
             >
-              <Vote className="h-4 w-4 text-[#f6c244]" /> Vote
+              <Vote className="h-4 w-4 shrink-0 text-[#f6c244]" />
+              <span>Vote</span>
             </button>
           </div>
         </div>

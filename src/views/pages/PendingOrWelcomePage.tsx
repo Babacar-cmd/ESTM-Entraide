@@ -33,20 +33,20 @@ export function PendingOrWelcomePage({
             <strong>{DESK_LABELS[user.staff_role] || 'Responsable'}</strong> est bien enregistrée. Un administrateur
             doit maintenant la valider avant l’accès complet.
           </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <div className="mt-6 grid grid-cols-1 min-[380px]:flex min-[380px]:flex-wrap min-[380px]:justify-center gap-2">
             <button
               type="button"
               onClick={onDone}
-              className="estm-btn-primary min-h-[44px] flex-1 min-[340px]:flex-initial px-4 py-2.5 text-sm whitespace-nowrap cursor-pointer"
+              className="estm-btn-primary min-h-[44px] w-full min-[380px]:w-auto px-4 py-2.5 text-sm cursor-pointer"
             >
               Vérifier le statut
             </button>
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex min-h-[44px] flex-1 min-[340px]:flex-initial items-center justify-center gap-1.5 rounded-xl border border-[var(--line-2)] px-4 py-2.5 text-sm font-semibold whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-[44px] w-full min-[380px]:w-auto items-center justify-center gap-1.5 rounded-xl border border-[var(--line-2)] px-4 py-2.5 text-sm font-semibold cursor-pointer"
             >
-              <LogOut className="h-4 w-4" /> Déconnexion
+              <LogOut className="h-4 w-4 shrink-0" /> Déconnexion
             </button>
           </div>
         </div>
@@ -67,20 +67,20 @@ export function PendingOrWelcomePage({
             trouvée dans la liste de ta promotion ({user.level}). Un administrateur doit maintenant valider ton compte
             pour débloquer ton espace.
           </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <div className="mt-6 grid grid-cols-1 min-[380px]:flex min-[380px]:flex-wrap min-[380px]:justify-center gap-2">
             <button
               type="button"
               onClick={onDone}
-              className="estm-btn-primary min-h-[44px] flex-1 min-[340px]:flex-initial px-4 py-2.5 text-sm whitespace-nowrap cursor-pointer"
+              className="estm-btn-primary min-h-[44px] w-full min-[380px]:w-auto px-4 py-2.5 text-sm cursor-pointer"
             >
               Vérifier le statut
             </button>
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex min-h-[44px] flex-1 min-[340px]:flex-initial items-center justify-center gap-1.5 rounded-xl border border-[var(--line-2)] px-4 py-2.5 text-sm font-semibold whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-[44px] w-full min-[380px]:w-auto items-center justify-center gap-1.5 rounded-xl border border-[var(--line-2)] px-4 py-2.5 text-sm font-semibold cursor-pointer"
             >
-              <LogOut className="h-4 w-4" /> Déconnexion
+              <LogOut className="h-4 w-4 shrink-0" /> Déconnexion
             </button>
           </div>
         </div>

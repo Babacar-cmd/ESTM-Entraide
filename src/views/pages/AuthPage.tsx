@@ -310,11 +310,11 @@ export function AuthPage({
                   </button>
                 </div>
 
-                <div className="flex flex-wrap gap-2.5 pt-1">
+                <div className="grid grid-cols-1 min-[380px]:flex min-[380px]:flex-wrap gap-2.5 pt-1">
                   <button
                     type="submit"
                     disabled={auth.busy}
-                    className="estm-btn-primary min-h-[44px] flex-1 min-[380px]:flex-initial px-6 py-2.5 text-sm whitespace-nowrap cursor-pointer"
+                    className="estm-btn-primary min-h-[44px] w-full min-[380px]:w-auto px-6 py-2.5 text-sm cursor-pointer"
                   >
                     {auth.busy ? 'Connexion...' : 'Se connecter'}
                   </button>
@@ -326,9 +326,9 @@ export function AuthPage({
                         auth.setInfo('');
                         auth.setMode('register');
                       }}
-                      className="inline-flex min-h-[44px] flex-1 min-[380px]:flex-initial items-center justify-center gap-1.5 rounded-xl border border-[var(--line-2)] px-5 py-2.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper-2)] transition-colors whitespace-nowrap cursor-pointer"
+                      className="inline-flex min-h-[44px] w-full min-[380px]:w-auto items-center justify-center gap-1.5 rounded-xl border border-[var(--line-2)] px-5 py-2.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper-2)] transition-colors cursor-pointer"
                     >
-                      <UserPlus className="h-4 w-4" />
+                      <UserPlus className="h-4 w-4 shrink-0" />
                       <span>Créer mon compte</span>
                     </button>
                   )}
@@ -668,11 +668,11 @@ export function AuthPage({
                   onChange={(e) => auth.setForgotEmail(e.target.value)}
                   placeholder="prenom.nom@exemple.com"
                 />
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-1 min-[380px]:flex min-[380px]:flex-wrap gap-2">
                   <button
                     type="submit"
                     disabled={auth.busy}
-                    className="estm-btn-primary min-h-[44px] flex-1 min-[380px]:flex-initial px-5 py-2.5 text-sm whitespace-nowrap cursor-pointer"
+                    className="estm-btn-primary min-h-[44px] w-full min-[380px]:w-auto px-5 py-2.5 text-sm cursor-pointer"
                   >
                     {auth.busy ? 'Envoi en cours...' : 'Recevoir mon code'}
                   </button>
@@ -682,7 +682,7 @@ export function AuthPage({
                       auth.setErr('');
                       auth.setMode('reset');
                     }}
-                    className="min-h-[44px] flex-1 min-[380px]:flex-initial rounded-xl border border-[var(--line-2)] px-4 py-2.5 text-sm font-semibold hover:bg-[var(--paper-2)] whitespace-nowrap cursor-pointer"
+                    className="min-h-[44px] w-full min-[380px]:w-auto rounded-xl border border-[var(--line-2)] px-4 py-2.5 text-sm font-semibold hover:bg-[var(--paper-2)] cursor-pointer"
                   >
                     J’ai déjà un code
                   </button>

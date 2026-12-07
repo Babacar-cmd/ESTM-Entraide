@@ -492,7 +492,7 @@ export function VotePage({
           </div>
 
           {isSupervisor && (
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5">
               {election.status === 'draft' && (
                 <button
                   type="button"
@@ -1084,7 +1084,7 @@ export function VotePage({
                 </label>
 
                 {cPhoto ? (
-                  <div className="flex items-center gap-2 min-w-0 flex-1 rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-2.5 py-1.5">
+                  <div className="flex items-center gap-2 min-w-[180px] flex-1 rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-2.5 py-1.5">
                     {cPhotoPreview && (
                       <img
                         src={cPhotoPreview}
@@ -1131,7 +1131,7 @@ export function VotePage({
                 </label>
 
                 {cPdf ? (
-                  <div className="flex items-center gap-2 min-w-0 flex-1 rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-2.5 py-1.5">
+                  <div className="flex items-center gap-2 min-w-[180px] flex-1 rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-2.5 py-1.5">
                     <FileText className="h-5 w-5 text-[var(--blue)] shrink-0" />
                     <div className="min-w-0 flex-1 text-xs">
                       <div className="font-semibold truncate text-[var(--ink)]">{cPdf.name}</div>

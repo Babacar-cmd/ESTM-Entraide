@@ -412,13 +412,13 @@ export function AppLayout({
               <button
                 type="button"
                 onClick={() => onNavigate('notifications')}
-                className="relative rounded-xl p-2 text-[var(--ink-2)] hover:bg-[var(--paper-2)] transition-colors cursor-pointer"
+                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--ink-2)] hover:bg-[var(--paper-2)] transition-colors cursor-pointer"
                 title="Notifications"
               >
-                <Bell className="h-4 w-4" />
+                <Bell className="h-[18px] w-[18px]" />
                 {bootstrap.unread_notifications > 0 && (
-                  <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--bad)] px-1 font-mono text-[9px] font-bold text-white tabular-nums">
-                    {bootstrap.unread_notifications}
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--bad)] px-1 font-mono text-[9px] font-bold leading-none text-white ring-2 ring-[var(--paper)] tabular-nums">
+                    {bootstrap.unread_notifications > 99 ? '99+' : bootstrap.unread_notifications}
                   </span>
                 )}
               </button>
@@ -442,7 +442,7 @@ export function AppLayout({
               </div>
             </button>
 
-            <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               <PWAInstallButton compact />
               <button
                 type="button"
@@ -450,7 +450,7 @@ export function AppLayout({
                 aria-label="Changer de thème"
                 className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ink-2)] hover:bg-[var(--paper-2)] cursor-pointer"
               >
-                {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                {theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
               </button>
               <button
                 type="button"
@@ -458,10 +458,10 @@ export function AppLayout({
                 aria-label="Notifications"
                 className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ink-2)] hover:bg-[var(--paper-2)] cursor-pointer"
               >
-                <Bell className="h-4 w-4" />
+                <Bell className="h-[18px] w-[18px]" />
                 {bootstrap.unread_notifications > 0 && (
-                  <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--bad)] px-1 font-mono text-[9px] font-bold text-white">
-                    {bootstrap.unread_notifications}
+                  <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--bad)] px-1 font-mono text-[9px] font-bold leading-none text-white ring-2 ring-[var(--paper)] tabular-nums">
+                    {bootstrap.unread_notifications > 99 ? '99+' : bootstrap.unread_notifications}
                   </span>
                 )}
               </button>
