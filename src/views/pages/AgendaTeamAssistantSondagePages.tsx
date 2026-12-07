@@ -388,7 +388,7 @@ export function AssistantPage({
         </div>
       </div>
 
-      <div className="estm-card flex h-[min(58dvh,560px)] min-h-[340px] flex-col overflow-hidden">
+      <div className="estm-card flex h-[calc(100dvh-22.5rem-env(safe-area-inset-bottom))] min-h-[280px] lg:h-[min(58dvh,560px)] flex-col overflow-hidden">
         <div className="flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
           {history.length === 0 ? (
             <EmptyState
@@ -411,7 +411,7 @@ export function AssistantPage({
           )}
         </div>
 
-        <div className="border-t border-[var(--line)] p-3 space-y-2">
+        <div className="shrink-0 border-t border-[var(--line)] p-2.5 sm:p-3 space-y-2">
           {lastUserQuestion && bootstrap.user?.role !== 'admin' && bootstrap.user?.role !== 'staff' && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--paper-2)] px-3 py-2 text-xs">
               <span className="text-[var(--ink-2)]">Besoin d’un responsable humain ?</span>

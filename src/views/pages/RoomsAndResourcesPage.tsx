@@ -78,16 +78,16 @@ export function RoomsPage({
   const isMod = me.role === 'admin' || (me.role === 'manager' && me.level === bootstrap.space);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       <div>
-        <h1 className="font-display text-2xl font-extrabold text-[var(--ink)]">Salons de discussion</h1>
-        <p className="text-sm text-[var(--ink-2)]">
+        <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[var(--ink)]">Salons de discussion</h1>
+        <p className="text-xs sm:text-sm text-[var(--ink-2)]">
           Un salon « Vie de classe » et un salon dédié à chaque matière.
         </p>
       </div>
 
       {/* Room Switcher */}
-      <div className="estm-no-scrollbar flex gap-2 overflow-x-auto pb-1">
+      <div className="estm-no-scrollbar -mx-3.5 flex gap-2 overflow-x-auto px-3.5 pb-1 sm:mx-0 sm:px-0">
         <button
           type="button"
           onClick={() => setScope(defaultScope)}
@@ -123,7 +123,7 @@ export function RoomsPage({
       </div>
 
       {/* Messages Feed */}
-      <div className="estm-card flex h-[min(62dvh,600px)] min-h-[340px] flex-col overflow-hidden">
+      <div className="estm-card flex h-[calc(100dvh-20.5rem-env(safe-area-inset-bottom))] min-h-[290px] sm:h-[calc(100dvh-21.5rem-env(safe-area-inset-bottom))] lg:h-[min(62dvh,600px)] flex-col overflow-hidden">
         <div className="flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
           {messages.length === 0 ? (
             <EmptyState
@@ -171,7 +171,7 @@ export function RoomsPage({
           <div ref={bottomRef} />
         </div>
 
-        <form onSubmit={sendMessage} className="border-t border-[var(--line)] bg-[var(--paper)] p-3 space-y-2">
+        <form onSubmit={sendMessage} className="shrink-0 border-t border-[var(--line)] bg-[var(--paper)] p-2.5 sm:p-3 space-y-2">
           <div className="flex gap-2 min-w-0">
             <input
               className="estm-input min-w-0 flex-1"
@@ -337,7 +337,7 @@ export function ResourcesPage({
         </form>
       )}
 
-      <div className="estm-no-scrollbar flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
+      <div className="estm-no-scrollbar -mx-3.5 flex gap-2 overflow-x-auto px-3.5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
         <button
           type="button"
           onClick={() => setSubjectId('')}

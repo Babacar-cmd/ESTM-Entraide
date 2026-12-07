@@ -476,7 +476,7 @@ export function AppLayout({
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-7xl flex-1 px-3.5 sm:px-6 py-4 sm:py-5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:px-8 lg:py-7 lg:pb-10">
+          <main className="mx-auto w-full max-w-7xl flex-1 px-3.5 sm:px-6 pt-3.5 sm:pt-5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:px-8 lg:pt-7 lg:pb-10">
             {isDeviceNotificationSupported() && devicePerm === 'default' && !notifPromptDismissed && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line-2)] bg-[var(--paper)] px-3.5 sm:px-4 py-3 shadow-xs">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5 text-xs text-[var(--ink-2)]">
@@ -507,7 +507,7 @@ export function AppLayout({
             )}
             {((page !== 'home' && !(page === 'help' && selectedPostId !== null) && !(page === 'groups' && selectedGroupId !== null)) ||
               (isAdmin && bootstrap.space !== 'ADM')) && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-2">
                 {page !== 'home' &&
                   !(page === 'help' && selectedPostId !== null) &&
                   !(page === 'groups' && selectedGroupId !== null) && (

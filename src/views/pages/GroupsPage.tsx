@@ -668,7 +668,7 @@ function GroupDetail({
           </div>
         </div>
 
-        <div className="lg:col-span-7 min-w-0 estm-card flex h-[min(480px,62dvh)] min-h-[340px] flex-col overflow-hidden">
+        <div className="lg:col-span-7 min-w-0 estm-card flex h-[min(460px,56dvh)] min-h-[300px] flex-col overflow-hidden">
           <div className="border-b border-[var(--line)] px-4 py-3 text-sm font-bold">Discussion du groupe</div>
           <div className="flex-1 space-y-2.5 overflow-y-auto p-3 sm:p-4">
             {msgs.map((m) => (
@@ -685,7 +685,7 @@ function GroupDetail({
               </div>
             ))}
           </div>
-          <form onSubmit={sendMsg} className="border-t border-[var(--line)] p-3 space-y-2">
+          <form onSubmit={sendMsg} className="shrink-0 border-t border-[var(--line)] p-2.5 sm:p-3 space-y-2">
             <div className="flex gap-2 min-w-0">
               <input
                 className="estm-input min-w-0 flex-1"

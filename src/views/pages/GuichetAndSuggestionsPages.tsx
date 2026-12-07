@@ -395,7 +395,7 @@ export function GuichetPage({
                   ))}
                 </div>
 
-                <form onSubmit={sendReply} className="border-t border-[var(--line)] p-3 flex gap-2 min-w-0">
+                <form onSubmit={sendReply} className="shrink-0 border-t border-[var(--line)] p-3 flex gap-2 min-w-0">
                   <input
                     className="estm-input min-w-0 flex-1"
                     value={reply}
@@ -706,7 +706,7 @@ export function SuggestionsPage({
                 )}
               </div>
 
-              <form onSubmit={send} className="border-t border-[var(--line)] p-3 flex gap-2 min-w-0">
+              <form onSubmit={send} className="shrink-0 border-t border-[var(--line)] p-3 flex gap-2 min-w-0">
                 <input
                   className="estm-input min-w-0 flex-1"
                   value={body}
