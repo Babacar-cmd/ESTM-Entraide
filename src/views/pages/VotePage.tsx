@@ -1,16 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Award,
   Camera,
   CheckCircle2,
+  Crown,
   Download,
+  Eye,
   FileText,
+  HeartHandshake,
   Lock,
   Plus,
+  ShieldCheck,
   Trash2,
   Trophy,
   Upload,
+  Users,
   Vote,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import {
   apiFetch,
@@ -22,6 +29,70 @@ import {
 } from '../../models/apiClient';
 import { ConfirmModal, EmptyState } from '../components/UiPrimitives';
 import type { AppBootstrap, VoteCandidate, VoteElection } from '../../models/types';
+
+const ENCOURAGEMENT_MESSAGES = [
+  "Bravo pour ta campagne et ton engagement auprès des étudiants de l'ESTM. Ton implication fait vivre la démocratie étudiante.",
+  "Merci pour ton énergie, tes idées et ta vision pour le campus. Chaque voix portée renforce notre communauté.",
+  "Félicitations pour ton parcours exemplaire durant ce scrutin. L'ESTM a besoin de leaders déterminés comme toi.",
+  "Un grand merci pour ta participation et ton sens des responsabilités. Continue à inspirer ta promotion !",
+];
+
+function CandidatePortrait({
+  photoId,
+  name,
+  className = '',
+  imgClassName = '',
+  onZoom,
+}: {
+  photoId: string | null;
+  name: string;
+  className?: string;
+  imgClassName?: string;
+  onZoom?: () => void;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
+
+  if (!photoId || failed) {
+    return (
+      <div
+        className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#16237a] to-[#0d1447] text-white select-none ${className}`}
+      >
+        <span className="font-display text-3xl font-extrabold tracking-tight">{initials || 'ESTM'}</span>
+        <span className="mt-1 text-xs font-medium text-white/75">{name}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`group relative overflow-hidden bg-[#0e1446] ${className}`}>
+      <img
+        src={`/api/files/${photoId}`}
+        alt={`Portrait de ${name}`}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className={`h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03] ${imgClassName}`}
+      />
+      {onZoom && (
+        <button
+          type="button"
+          onClick={onZoom}
+          title={`Agrandir la photo de ${name}`}
+          aria-label={`Agrandir la photo de ${name}`}
+          className="absolute right-2.5 bottom-2.5 z-10 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-black/65 text-white backdrop-blur-xs opacity-90 hover:bg-black/85 transition-colors cursor-pointer"
+        >
+          <ZoomIn className="h-4 w-4" />
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function VotePage({
   bootstrap,
@@ -38,6 +109,7 @@ export function VotePage({
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDeleteCand, setConfirmDeleteCand] = useState<VoteCandidate | null>(null);
   const [pdfPreview, setPdfPreview] = useState<{ name: string; url: string } | null>(null);
+  const [photoZoom, setPhotoZoom] = useState<{ name: string; klass: string; url: string } | null>(null);
 
   // Add candidate form (draft)
   const [cName, setCName] = useState('');
@@ -296,7 +368,7 @@ export function VotePage({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  if (loading) return <div className="estm-card h-64 animate-pulse" />;
+  if (loading) return <div className="estm-card h-72 animate-pulse" />;
 
   if (loadErr) {
     return (
@@ -312,10 +384,18 @@ export function VotePage({
 
   if (!election) {
     return (
-      <div className="space-y-5">
-        <div>
-          <h1 className="font-display text-2xl font-extrabold">Vote Numérique</h1>
-          <p className="text-sm text-[var(--ink-2)]">Scrutin secret et vérifiable pour les élections étudiantes.</p>
+      <div className="space-y-6">
+        <div className="estm-vote-hero p-6 sm:p-8">
+          <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
+            <ShieldCheck className="h-4 w-4" />
+            <span>Scrutin officiel ESTM</span>
+            <span aria-hidden="true">·</span>
+            <span>Urne anonyme et chiffrée</span>
+          </div>
+          <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-white">Vote Numérique</h1>
+          <p className="mt-1.5 max-w-2xl text-sm text-white/80">
+            Participe aux élections étudiantes de l’ESTM en toute transparence et confidentialité.
+          </p>
         </div>
         {isSupervisor ? (
           <form onSubmit={createElection} className="estm-card p-6 space-y-4 max-w-lg">
@@ -342,253 +422,525 @@ export function VotePage({
   }
 
   const showResults = election.status !== 'draft' && (isSupervisor || election.proclaimed === 1);
+  const isProclaimed = election.status === 'closed' && election.proclaimed === 1;
   const sortedResults = showResults
-    ? [...election.candidates].sort((a, b) => (b.votes || 0) - (a.votes || 0))
+    ? [...election.candidates].sort((a, b) => (b.votes || 0) - (a.votes || 0) || a.id - b.id)
     : [];
+  const displayedCandidates = isProclaimed || showResults ? sortedResults : election.candidates;
+
   const totalBallots =
     election.candidates.reduce((acc, c) => acc + (c.votes || 0), 0) + (election.blank_count || 0);
-  const topCandidate: VoteCandidate | null =
-    election.proclaimed === 1 && sortedResults[0] && (sortedResults[0].votes || 0) > 0 ? sortedResults[0] : null;
+  const participationPct =
+    election.eligible_count > 0 ? Math.min(100, Math.round((election.voted_count * 100) / election.eligible_count)) : 0;
+
+  const maxVotes = sortedResults.reduce((mx, c) => Math.max(mx, c.votes || 0), 0);
+  const winners = isProclaimed && maxVotes > 0 ? sortedResults.filter((c) => (c.votes || 0) === maxVotes) : [];
+  const winnerIds = new Set(winners.map((w) => w.id));
+  const primaryWinner = winners[0] || null;
+  const otherCandidates = isProclaimed
+    ? displayedCandidates.filter((c) => !winnerIds.has(c.id))
+    : displayedCandidates;
+
+  const statusText =
+    election.status === 'draft'
+      ? 'En préparation'
+      : election.status === 'open'
+        ? 'Vote ouvert'
+        : election.proclaimed
+          ? 'Résultats proclamés'
+          : 'Vote clos';
 
   return (
-    <div className="space-y-6">
-      <div className="estm-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span
-              className={`rounded-lg px-2.5 py-0.5 text-xs font-bold ${
-                election.status === 'open'
-                  ? 'bg-[var(--ok-soft)] text-[var(--ok)]'
-                  : election.status === 'draft'
-                    ? 'bg-[var(--gold-soft)] text-[var(--s7)]'
-                    : 'bg-[var(--paper-2)] text-[var(--ink-2)]'
-              }`}
-            >
-              {election.status === 'draft'
-                ? 'En préparation'
-                : election.status === 'open'
-                  ? 'Vote ouvert'
-                  : election.proclaimed
-                    ? 'Résultats proclamés'
-                    : 'Vote clos'}
-            </span>
-            <span className="inline-flex items-center gap-1 text-xs text-[var(--ink-3)]">
-              <Lock className="h-3.5 w-3.5" /> Urne anonyme
-            </span>
-          </div>
-          <h1 className="mt-2 font-display text-2xl font-extrabold text-[var(--ink)]">{election.title}</h1>
-          <p className="mt-1 text-xs text-[var(--ink-2)] tabular-nums">
-            Participation : <strong>{election.voted_count}</strong> / {election.eligible_count} inscrit(s)
-          </p>
-        </div>
+    <div className="space-y-7">
+      {/* Ceremonial Hero Header */}
+      <section className="estm-vote-hero p-6 sm:p-8">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-3 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-white/85">
+              <span className="inline-flex items-center gap-1.5 text-amber-300">
+                <Vote className="h-4 w-4" />
+                <span>{statusText}</span>
+              </span>
+              <span aria-hidden="true" className="text-white/40">
+                ·
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5 text-white/75" />
+                <span>Urne secrète et anonyme</span>
+              </span>
+              <span aria-hidden="true" className="text-white/40">
+                ·
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="h-3.5 w-3.5 text-white/75" />
+                <span>{election.candidates.length} candidat(s)</span>
+              </span>
+            </div>
 
-        {isSupervisor && (
-          <div className="flex flex-wrap gap-2">
-            {election.status === 'draft' && (
-              <button
-                type="button"
-                disabled={actionBusy !== null}
-                onClick={() => changeStatus('open')}
-                className="estm-btn-primary px-4 py-2 text-xs whitespace-nowrap cursor-pointer disabled:opacity-60"
-              >
-                {actionBusy === 'open' ? 'Ouverture...' : 'Ouvrir le vote'}
-              </button>
-            )}
-            {election.status === 'open' && (
-              <button
-                type="button"
-                disabled={actionBusy !== null}
-                onClick={() => changeStatus('close')}
-                className="rounded-xl bg-[var(--bad)] px-4 py-2 text-xs font-bold text-white whitespace-nowrap cursor-pointer disabled:opacity-60"
-              >
-                {actionBusy === 'close' ? 'Clôture...' : 'Clôturer le vote'}
-              </button>
-            )}
-            {election.status === 'closed' && (
-              <>
+            <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-white [text-wrap:balance]">
+              {election.title}
+            </h1>
+
+            <div className="space-y-2 pt-1 max-w-md">
+              <div className="flex items-center justify-between text-xs text-white/85 tabular-nums">
+                <span>Participation électorale</span>
+                <span className="font-mono font-semibold text-amber-300">
+                  {election.voted_count} / {election.eligible_count} ({participationPct} %)
+                </span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-white/15">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#f3b21b] to-[#ffe58f] transition-all duration-500"
+                  style={{ width: `${participationPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {isSupervisor && (
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {election.status === 'draft' && (
                 <button
                   type="button"
                   disabled={actionBusy !== null}
-                  onClick={() => changeStatus(election.proclaimed ? 'hide' : 'proclaim')}
-                  className="estm-btn-primary px-4 py-2 text-xs whitespace-nowrap cursor-pointer disabled:opacity-60"
+                  onClick={() => changeStatus('open')}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#f3b21b] px-5 py-2.5 text-xs font-extrabold text-[#0f1738] shadow-md hover:brightness-105 whitespace-nowrap cursor-pointer disabled:opacity-60"
                 >
-                  {actionBusy === 'proclaim' || actionBusy === 'hide'
-                    ? 'Mise à jour...'
-                    : election.proclaimed
-                      ? 'Masquer résultats'
-                      : 'Proclamer les résultats'}
+                  {actionBusy === 'open' ? 'Ouverture...' : 'Ouvrir le vote'}
                 </button>
+              )}
+              {election.status === 'open' && (
                 <button
                   type="button"
-                  onClick={exportCsv}
-                  className="inline-flex items-center gap-1 rounded-xl border border-[var(--line-2)] px-3.5 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer"
+                  disabled={actionBusy !== null}
+                  onClick={() => changeStatus('close')}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--bad)] px-5 py-2.5 text-xs font-bold text-white shadow-md hover:brightness-110 whitespace-nowrap cursor-pointer disabled:opacity-60"
                 >
-                  <Download className="h-3.5 w-3.5" /> CSV
+                  {actionBusy === 'close' ? 'Clôture...' : 'Clôturer le vote'}
                 </button>
-              </>
-            )}
-            {election.status !== 'open' && (
-              <button
-                type="button"
-                disabled={actionBusy !== null}
-                onClick={() => setConfirmReset(true)}
-                className="inline-flex items-center gap-1 rounded-xl border border-[var(--line-2)] px-3 py-2 text-xs font-semibold text-[var(--bad)] hover:bg-[var(--bad-soft)] whitespace-nowrap cursor-pointer disabled:opacity-60"
-              >
-                <Trash2 className="h-3.5 w-3.5" /> Réinitialiser
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
-      {topCandidate && (
-        <div className="estm-card p-5 bg-gradient-to-r from-[var(--gold-soft)] to-transparent flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--gold)] text-[#0f1738] shrink-0">
-            <Trophy className="h-6 w-6" />
-          </div>
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wide text-[var(--s7)]">Élu(e) à la présidence</div>
-            <div className="font-display text-xl font-extrabold text-[var(--ink)]">{topCandidate.name}</div>
-            <div className="text-xs text-[var(--ink-2)] tabular-nums">
-              {topCandidate.votes} voix ({totalBallots > 0 ? Math.round(((topCandidate.votes || 0) * 100) / totalBallots) : 0} %)
+              )}
+              {election.status === 'closed' && (
+                <>
+                  <button
+                    type="button"
+                    disabled={actionBusy !== null}
+                    onClick={() => changeStatus(election.proclaimed ? 'hide' : 'proclaim')}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#f3b21b] px-5 py-2.5 text-xs font-extrabold text-[#0f1738] shadow-md hover:brightness-105 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                  >
+                    <Trophy className="h-4 w-4" />
+                    <span>
+                      {actionBusy === 'proclaim' || actionBusy === 'hide'
+                        ? 'Mise à jour...'
+                        : election.proclaimed
+                          ? 'Masquer résultats'
+                          : 'Proclamer les résultats'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exportCsv}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export CSV
+                  </button>
+                </>
+              )}
+              {election.status !== 'open' && (
+                <button
+                  type="button"
+                  disabled={actionBusy !== null}
+                  onClick={() => setConfirmReset(true)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Réinitialiser
+                </button>
+              )}
             </div>
-          </div>
+          )}
         </div>
-      )}
+      </section>
 
-      {!isSupervisor && election.has_voted && (
-        <div className="estm-card p-4 flex items-center gap-2.5 text-sm font-semibold text-[var(--ok)]">
-          <CheckCircle2 className="h-5 w-5 shrink-0" />
-          <span>Ton vote a bien été enregistré dans l’urne secrète.</span>
-        </div>
-      )}
+      {/* Heroic Winner Spotlight after Proclamation */}
+      {isProclaimed && primaryWinner && (
+        <section aria-label="Proclamation du vainqueur" className="estm-winner-stage p-6 sm:p-10">
+          <div className="estm-winner-rays" aria-hidden="true" />
+          <div className="estm-winner-sweep" aria-hidden="true" />
+          <span className="estm-winner-spark" style={{ top: '14%', left: '8%', animationDelay: '0s' }} aria-hidden="true" />
+          <span className="estm-winner-spark" style={{ top: '20%', right: '10%', animationDelay: '0.7s', width: 13, height: 13 }} aria-hidden="true" />
+          <span className="estm-winner-spark" style={{ bottom: '18%', left: '42%', animationDelay: '1.3s', width: 10, height: 10 }} aria-hidden="true" />
+          <span className="estm-winner-spark" style={{ bottom: '22%', right: '16%', animationDelay: '1.9s', width: 12, height: 12 }} aria-hidden="true" />
 
-      {/* Candidates grid */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {election.candidates.map((c) => {
-          const pct = totalBallots > 0 && c.votes !== undefined ? Math.round((c.votes * 100) / totalBallots) : 0;
-          return (
-            <div key={c.id} className="estm-card p-5 flex flex-col justify-between gap-4">
-              <div className="space-y-3">
-                <div className="flex items-start gap-3">
-                  {c.photo_id && (
-                    <img
-                      src={`/api/files/${c.photo_id}`}
-                      alt={c.name}
-                      className="h-16 w-16 rounded-2xl object-cover border border-[var(--line)] shrink-0"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <h3 className="font-display text-lg font-bold text-[var(--ink)]">{c.name}</h3>
-                    {c.klass && <p className="text-xs font-semibold text-[var(--blue)]">{c.klass}</p>}
-                    {c.slogan && <p className="mt-1 text-xs italic text-[var(--ink-2)]">« {c.slogan} »</p>}
+          <div className="relative z-10 flex flex-col items-center gap-8 lg:flex-row lg:items-center lg:gap-12">
+            {/* Heroic Winner Photo Crest(s) */}
+            <div className="flex flex-wrap items-center justify-center gap-6 shrink-0">
+              {winners.map((w) => (
+                <div key={w.id} className="flex flex-col items-center">
+                  <div className="estm-winner-crown mb-2 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#ffe58f] to-[#d98a00] text-[#0f1738] shadow-lg">
+                    <Crown className="h-6 w-6" />
                   </div>
-                </div>
 
-                {c.program && <p className="text-xs leading-relaxed text-[var(--ink-2)] whitespace-pre-wrap">{c.program}</p>}
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {c.pdf_file && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPdfPreview({ name: c.pdf_file!.name, url: `/api/files/${c.pdf_file!.id}` })
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--paper-2)] px-3 py-1.5 text-xs font-semibold text-[var(--blue)] hover:brightness-95 cursor-pointer"
-                    >
-                      <FileText className="h-3.5 w-3.5" /> Programme PDF
-                    </button>
-                  )}
-
-                  {isSupervisor && election.status !== 'closed' && (
-                    <label className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-2)] bg-[var(--paper-2)]/60 px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ink)] hover:border-[var(--blue)] hover:text-[var(--blue)] cursor-pointer">
-                      <Upload className="h-3 w-3" />
-                      <span>{uploadingPdfId === c.id ? 'Envoi...' : c.pdf_file ? 'Remplacer PDF' : 'Ajouter PDF'}</span>
-                      <input
-                        type="file"
-                        accept="application/pdf,.pdf"
-                        className="sr-only"
-                        disabled={uploadingPdfId === c.id}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0] || null;
-                          e.target.value = '';
-                          handleCandidatePdfUpload(c.id, f);
-                        }}
+                  <div className="estm-winner-crest">
+                    <div className="estm-winner-halo-outer" aria-hidden="true" />
+                    <div className="estm-winner-ring-dashed" aria-hidden="true" />
+                    <div className="estm-winner-ring" aria-hidden="true" />
+                    <div className="estm-winner-frame-inner">
+                      <CandidatePortrait
+                        photoId={w.photo_id}
+                        name={w.name}
+                        className={winners.length > 1 ? 'h-44 w-44 sm:h-52 sm:w-52 rounded-full' : 'h-52 w-52 sm:h-60 sm:w-60 rounded-full'}
+                        onZoom={
+                          w.photo_id
+                            ? () =>
+                                setPhotoZoom({
+                                  name: w.name,
+                                  klass: w.klass,
+                                  url: `/api/files/${w.photo_id}`,
+                                })
+                            : undefined
+                        }
                       />
-                    </label>
-                  )}
-
-                  {isSupervisor && election.status === 'draft' && c.pdf_file && (
-                    <button
-                      type="button"
-                      disabled={uploadingPdfId === c.id}
-                      onClick={() => removeCandidatePdf(c.id)}
-                      className="text-[11px] font-semibold text-[var(--bad)] hover:underline cursor-pointer"
-                    >
-                      Retirer PDF
-                    </button>
-                  )}
-                </div>
-
-                {showResults && c.votes !== undefined && (
-                  <div className="space-y-1 pt-2">
-                    <div className="flex justify-between text-xs font-bold tabular-nums">
-                      <span>{c.votes} voix</span>
-                      <span>{pct} %</span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-[var(--paper-2)]">
-                      <div className="h-full bg-[var(--blue)]" style={{ width: `${pct}%` }} />
                     </div>
                   </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Winner Proclamation Details */}
+            <div className="flex-1 text-center lg:text-left space-y-4">
+              <div className="inline-flex items-center gap-2 text-xs font-bold tracking-wide text-amber-300">
+                <Trophy className="h-4 w-4" />
+                <span>
+                  {winners.length > 1 ? 'Égalité en tête du scrutin' : 'Élu(e) à la présidence de l’ESTM'}
+                </span>
+              </div>
+
+              <div>
+                <h2 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-white [text-wrap:balance]">
+                  {winners.map((w) => w.name).join(' & ')}
+                </h2>
+                {primaryWinner.klass && (
+                  <p className="mt-1.5 text-sm font-semibold text-amber-200">{primaryWinner.klass}</p>
                 )}
               </div>
 
-              {( (!isSupervisor && election.status === 'open' && !election.has_voted) ||
-                (isSupervisor && election.status === 'draft') ) && (
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--line)]">
-                  {!isSupervisor && election.status === 'open' && !election.has_voted && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmVoteChoice({ id: c.id, label: c.name })}
-                      className="estm-btn-primary w-full py-2.5 text-sm cursor-pointer"
-                    >
-                      Voter pour {c.name.split(' ')[0]}
-                    </button>
-                  )}
-                  {isSupervisor && election.status === 'draft' && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteCand(c)}
-                      className="text-xs font-semibold text-[var(--bad)] hover:underline cursor-pointer"
-                    >
-                      Retirer ce candidat
-                    </button>
-                  )}
+              {primaryWinner.slogan && (
+                <blockquote className="max-w-2xl text-base sm:text-lg italic leading-relaxed text-white/90">
+                  « {primaryWinner.slogan} »
+                </blockquote>
+              )}
+
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-6 pt-2 border-t border-white/15">
+                <div>
+                  <div className="text-xs text-white/70">Suffrages obtenus</div>
+                  <div className="font-mono text-2xl sm:text-3xl font-bold text-amber-300 tabular-nums">
+                    {primaryWinner.votes ?? 0} voix
+                  </div>
                 </div>
+                <div className="h-9 w-px bg-white/15" aria-hidden="true" />
+                <div>
+                  <div className="text-xs text-white/70">Score final</div>
+                  <div className="font-mono text-2xl sm:text-3xl font-bold text-white tabular-nums">
+                    {totalBallots > 0 ? Math.round(((primaryWinner.votes || 0) * 100) / totalBallots) : 0} %
+                  </div>
+                </div>
+                {primaryWinner.pdf_file && (
+                  <>
+                    <div className="h-9 w-px bg-white/15 hidden sm:block" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfPreview({
+                          name: primaryWinner.pdf_file!.name,
+                          url: `/api/files/${primaryWinner.pdf_file!.id}`,
+                        })
+                      }
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-xs font-bold text-white hover:bg-white/25 transition-colors cursor-pointer"
+                    >
+                      <FileText className="h-4 w-4 text-amber-300" /> Voir le programme officiel
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Closed awaiting proclamation notice for students */}
+      {!isSupervisor && election.status === 'closed' && election.proclaimed === 0 && (
+        <div className="estm-card p-5 flex items-center gap-3 text-sm font-semibold text-[var(--ink)]">
+          <Lock className="h-5 w-5 text-[var(--blue)] shrink-0" />
+          <span>Le scrutin est clos. Les résultats seront affichés dès leur proclamation officielle par l’administration.</span>
+        </div>
+      )}
+
+      {/* Voted confirmation */}
+      {!isSupervisor && election.has_voted && (
+        <div className="estm-card p-4 flex items-center gap-3 text-sm font-semibold text-[var(--ok)]">
+          <CheckCircle2 className="h-5 w-5 shrink-0" />
+          <span>Ton bulletin a bien été enregistré dans l’urne secrète. Merci pour ta participation.</span>
+        </div>
+      )}
+
+      {/* Candidates Gallery / Results Breakdown */}
+      {!(isProclaimed && winners.length > 0 && otherCandidates.length === 0) && (
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="font-display text-xl font-extrabold text-[var(--ink)]">
+              {isProclaimed && winners.length > 0
+                ? 'Autres candidat(e)s — Merci pour leur engagement'
+                : showResults
+                  ? 'Classement et détail des suffrages'
+                  : 'Candidat(e)s en lice'}
+            </h2>
+            <p className="text-xs text-[var(--ink-2)]">
+              {isProclaimed && winners.length > 0
+                ? 'Chaque candidature a contribué à faire vivre le débat et la vie étudiante de l’ESTM.'
+                : 'Clique sur la loupe d’un portrait pour l’afficher en grand format et consulte les programmes.'}
+            </p>
+          </div>
+          {showResults && (
+            <div className="text-xs text-[var(--ink-2)] tabular-nums">
+              Total exprimés + blancs : <strong className="font-mono text-[var(--ink)]">{totalBallots}</strong>
+              {election.blank_count !== null && (
+                <>
+                  {' '}
+                  · Votes blancs : <strong className="font-mono text-[var(--ink)]">{election.blank_count}</strong>
+                </>
               )}
             </div>
-          );
-        })}
-      </div>
+          )}
+        </div>
 
+        {(isProclaimed && winners.length > 0 ? otherCandidates : displayedCandidates).length === 0 ? (
+          <EmptyState
+            icon={<Users className="h-6 w-6" />}
+            title="Aucun candidat inscrit pour l'instant"
+            hint={isSupervisor ? 'Ajoute au moins deux candidats ci-dessous avant d’ouvrir le scrutin.' : undefined}
+          />
+        ) : (
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {(isProclaimed && winners.length > 0 ? otherCandidates : displayedCandidates).map((c, idx) => {
+              const pct = totalBallots > 0 && c.votes !== undefined ? Math.round((c.votes * 100) / totalBallots) : 0;
+              const isWinnerCard = winnerIds.has(c.id);
+              const encouragement = ENCOURAGEMENT_MESSAGES[idx % ENCOURAGEMENT_MESSAGES.length];
+
+              return (
+                <article
+                  key={c.id}
+                  className="estm-card overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-0.5"
+                >
+                  <div>
+                    {/* Portrait Frame: Heroic for winner (if shown in grid), clean simple frame after proclamation for others, full crisp gallery otherwise */}
+                    {isProclaimed ? (
+                      <div className="px-5 pt-5">
+                        {isWinnerCard ? (
+                          <div className="estm-winner-crest-card">
+                            <CandidatePortrait
+                              photoId={c.photo_id}
+                              name={c.name}
+                              className="h-64 w-full rounded-[18px]"
+                              onZoom={
+                                c.photo_id
+                                  ? () =>
+                                      setPhotoZoom({
+                                        name: c.name,
+                                        klass: c.klass,
+                                        url: `/api/files/${c.photo_id}`,
+                                      })
+                                  : undefined
+                              }
+                            />
+                          </div>
+                        ) : (
+                          <div className="overflow-hidden rounded-2xl border-2 border-[var(--line-2)] bg-[var(--paper-2)]">
+                            <CandidatePortrait
+                              photoId={c.photo_id}
+                              name={c.name}
+                              className="h-64 w-full"
+                              onZoom={
+                                c.photo_id
+                                  ? () =>
+                                      setPhotoZoom({
+                                        name: c.name,
+                                        klass: c.klass,
+                                        url: `/api/files/${c.photo_id}`,
+                                      })
+                                  : undefined
+                              }
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="p-4 pb-0">
+                        <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--paper-2)]">
+                          <CandidatePortrait
+                            photoId={c.photo_id}
+                            name={c.name}
+                            className="h-64 sm:h-72 w-full"
+                            onZoom={
+                              c.photo_id
+                                ? () =>
+                                    setPhotoZoom({
+                                      name: c.name,
+                                      klass: c.klass,
+                                      url: `/api/files/${c.photo_id}`,
+                                    })
+                                : undefined
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Candidate Typography & Program */}
+                    <div className="p-5 space-y-3">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-display text-xl font-extrabold text-[var(--ink)] leading-snug">
+                            {c.name}
+                          </h3>
+                          {showResults && (
+                            <span className="font-mono text-xs font-bold text-[var(--ink-3)] tabular-nums shrink-0">
+                              #{sortedResults.findIndex((x) => x.id === c.id) + 1}
+                            </span>
+                          )}
+                        </div>
+                        {c.klass && <p className="mt-0.5 text-xs font-semibold text-[var(--blue)]">{c.klass}</p>}
+                        {c.slogan && (
+                          <p className="mt-1.5 text-xs italic leading-relaxed text-[var(--ink-2)]">« {c.slogan} »</p>
+                        )}
+                      </div>
+
+                      {c.program && (
+                        <p className="text-xs leading-relaxed text-[var(--ink-2)] whitespace-pre-wrap">{c.program}</p>
+                      )}
+
+                      {/* Encouragement message for non-winner candidates after proclamation */}
+                      {isProclaimed && !isWinnerCard && (
+                        <div className="rounded-xl border border-[var(--line)] bg-[var(--paper-2)]/65 p-3.5 space-y-1">
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--ink)]">
+                            <HeartHandshake className="h-4 w-4 text-[var(--blue)] shrink-0" />
+                            <span>Message d’encouragement</span>
+                          </div>
+                          <p className="text-xs leading-relaxed text-[var(--ink-2)]">{encouragement}</p>
+                        </div>
+                      )}
+
+                      {/* PDF actions */}
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {c.pdf_file && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPdfPreview({ name: c.pdf_file!.name, url: `/api/files/${c.pdf_file!.id}` })
+                            }
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--paper-2)] px-3.5 py-2 text-xs font-semibold text-[var(--blue)] hover:brightness-95 cursor-pointer"
+                          >
+                            <FileText className="h-3.5 w-3.5" /> Programme PDF
+                          </button>
+                        )}
+
+                        {isSupervisor && election.status !== 'closed' && (
+                          <label className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--line-2)] bg-[var(--paper-2)]/60 px-3 py-2 text-xs font-semibold text-[var(--ink)] hover:border-[var(--blue)] hover:text-[var(--blue)] cursor-pointer">
+                            <Upload className="h-3.5 w-3.5" />
+                            <span>{uploadingPdfId === c.id ? 'Envoi...' : c.pdf_file ? 'Remplacer PDF' : 'Ajouter PDF'}</span>
+                            <input
+                              type="file"
+                              accept="application/pdf,.pdf"
+                              className="sr-only"
+                              disabled={uploadingPdfId === c.id}
+                              onChange={(e) => {
+                                const f = e.target.files?.[0] || null;
+                                e.target.value = '';
+                                handleCandidatePdfUpload(c.id, f);
+                              }}
+                            />
+                          </label>
+                        )}
+
+                        {isSupervisor && election.status === 'draft' && c.pdf_file && (
+                          <button
+                            type="button"
+                            disabled={uploadingPdfId === c.id}
+                            onClick={() => removeCandidatePdf(c.id)}
+                            className="text-xs font-semibold text-[var(--bad)] hover:underline cursor-pointer px-1 py-1"
+                          >
+                            Retirer PDF
+                          </button>
+                        )}
+                      </div>
+
+                      {showResults && c.votes !== undefined && (
+                        <div className="space-y-1.5 pt-2 border-t border-[var(--line)]">
+                          <div className="flex justify-between text-xs font-bold tabular-nums">
+                            <span className="text-[var(--ink)]">{c.votes} voix</span>
+                            <span className="font-mono text-[var(--blue)]">{pct} %</span>
+                          </div>
+                          <div className="h-2.5 overflow-hidden rounded-full bg-[var(--paper-2)]">
+                            <div
+                              className="h-full rounded-full bg-[var(--blue)] transition-all duration-500"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {((!isSupervisor && election.status === 'open' && !election.has_voted) ||
+                    (isSupervisor && election.status === 'draft')) && (
+                    <div className="px-5 pb-5 pt-3 border-t border-[var(--line)] flex items-center justify-between gap-2">
+                      {!isSupervisor && election.status === 'open' && !election.has_voted && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmVoteChoice({ id: c.id, label: c.name })}
+                          className="estm-btn-primary w-full min-h-[44px] py-2.5 px-4 text-sm cursor-pointer"
+                        >
+                          Voter pour {c.name.split(' ')[0]}
+                        </button>
+                      )}
+                      {isSupervisor && election.status === 'draft' && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteCand(c)}
+                          className="min-h-[40px] text-xs font-semibold text-[var(--bad)] hover:underline cursor-pointer"
+                        >
+                          Retirer ce candidat
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+      )}
+
+      {/* Blank vote option */}
       {!isSupervisor && election.status === 'open' && !election.has_voted && (
-        <div className="estm-card p-4 flex items-center justify-between gap-3">
+        <div className="estm-card p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-bold">Vote blanc</div>
-            <div className="text-xs text-[var(--ink-3)]">Tu peux déposer un bulletin blanc dans l’urne.</div>
+            <div className="text-sm font-bold text-[var(--ink)]">Vote blanc</div>
+            <div className="text-xs text-[var(--ink-2)]">Tu peux aussi déposer un bulletin blanc dans l’urne secrète.</div>
           </div>
           <button
             type="button"
             onClick={() => setConfirmVoteChoice({ id: 'blank', label: 'Vote blanc' })}
-            className="rounded-xl border border-[var(--line-2)] px-4 py-2 text-xs font-bold hover:bg-[var(--paper-2)] cursor-pointer"
+            className="min-h-[44px] rounded-xl border border-[var(--line-2)] px-5 py-2.5 text-xs font-bold hover:bg-[var(--paper-2)] whitespace-nowrap cursor-pointer"
           >
             Voter blanc
           </button>
         </div>
       )}
 
+      {/* Supervisor: Add candidate */}
       {isSupervisor && election.status === 'draft' && (
-        <form onSubmit={addCandidate} noValidate className="estm-card p-5 space-y-4">
+        <form onSubmit={addCandidate} noValidate className="estm-card p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 font-display text-base font-bold">
               <Plus className="h-4 w-4 text-[var(--blue)]" /> Ajouter un candidat
@@ -638,7 +990,7 @@ export function VotePage({
             <div className="estm-card-soft p-3.5 space-y-2.5">
               <div className="text-xs font-bold text-[var(--ink)]">Photo du candidat (requise)</div>
               <div className="flex flex-wrap items-center gap-3">
-                <label className="inline-flex items-center gap-2 rounded-xl bg-[var(--blue)] px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-[var(--blue-2)] transition-colors cursor-pointer">
+                <label className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--blue)] px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-[var(--blue-2)] transition-colors cursor-pointer">
                   <Camera className="h-4 w-4 shrink-0" />
                   <span>{cPhoto ? 'Changer la photo' : 'Choisir une photo'}</span>
                   <input
@@ -659,7 +1011,7 @@ export function VotePage({
                       <img
                         src={cPhotoPreview}
                         alt="Aperçu candidat"
-                        className="h-8 w-8 rounded-lg object-cover shrink-0"
+                        className="h-9 w-9 rounded-lg object-cover object-top shrink-0"
                       />
                     )}
                     <div className="min-w-0 flex-1 text-xs">
@@ -669,7 +1021,7 @@ export function VotePage({
                     <button
                       type="button"
                       onClick={clearPhoto}
-                      className="rounded-lg p-1 text-[var(--ink-3)] hover:text-[var(--bad)] cursor-pointer"
+                      className="rounded-lg p-1.5 text-[var(--ink-3)] hover:text-[var(--bad)] cursor-pointer"
                       title="Retirer la photo"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -685,7 +1037,7 @@ export function VotePage({
             <div className="estm-card-soft p-3.5 space-y-2.5">
               <div className="text-xs font-bold text-[var(--ink)]">Programme détaillé PDF (optionnel)</div>
               <div className="flex flex-wrap items-center gap-3">
-                <label className="inline-flex items-center gap-2 rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-4 py-2.5 text-xs font-bold text-[var(--ink)] hover:border-[var(--blue)] hover:text-[var(--blue)] transition-colors cursor-pointer">
+                <label className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-4 py-2.5 text-xs font-bold text-[var(--ink)] hover:border-[var(--blue)] hover:text-[var(--blue)] transition-colors cursor-pointer">
                   <FileText className="h-4 w-4 text-[var(--blue)] shrink-0" />
                   <span>{cPdf ? 'Changer le PDF' : 'Choisir un fichier PDF'}</span>
                   <input
@@ -710,7 +1062,7 @@ export function VotePage({
                     <button
                       type="button"
                       onClick={clearPdf}
-                      className="rounded-lg p-1 text-[var(--ink-3)] hover:text-[var(--bad)] cursor-pointer"
+                      className="rounded-lg p-1.5 text-[var(--ink-3)] hover:text-[var(--bad)] cursor-pointer"
                       title="Retirer le PDF"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -723,15 +1075,18 @@ export function VotePage({
             </div>
           </div>
 
-          <button type="submit" disabled={busy} className="estm-btn-primary px-5 py-2.5 text-sm cursor-pointer">
+          <button type="submit" disabled={busy} className="estm-btn-primary min-h-[44px] px-6 py-2.5 text-sm cursor-pointer">
             {busy ? 'Ajout en cours...' : 'Ajouter le candidat'}
           </button>
         </form>
       )}
 
+      {/* Supervisor stats */}
       {isSupervisor && election.by_level.length > 0 && (
         <div className="estm-card p-5 space-y-3">
-          <h2 className="font-display text-base font-bold">Participation par promotion</h2>
+          <h2 className="flex items-center gap-2 font-display text-base font-bold">
+            <Award className="h-4 w-4 text-[var(--blue)]" /> Participation par promotion
+          </h2>
           <div className="grid gap-2.5 sm:grid-cols-3 md:grid-cols-4">
             {election.by_level.map((b) => (
               <div key={b.level} className="estm-card-soft p-3 text-xs tabular-nums">
@@ -747,7 +1102,9 @@ export function VotePage({
 
       {isSupervisor && election.voters_list && election.voters_list.length > 0 && (
         <div className="estm-card p-5 space-y-3">
-          <h2 className="font-display text-base font-bold">Liste d’émargement ({election.voters_list.length})</h2>
+          <h2 className="flex items-center gap-2 font-display text-base font-bold">
+            <Eye className="h-4 w-4 text-[var(--blue)]" /> Liste d’émargement ({election.voters_list.length})
+          </h2>
           <div className="max-h-60 overflow-y-auto text-xs divide-y divide-[var(--line)]">
             {election.voters_list.map((v, idx) => (
               <div key={idx} className="flex items-center justify-between py-2">
@@ -789,6 +1146,42 @@ export function VotePage({
         onConfirm={deleteCandidate}
         onCancel={() => setConfirmDeleteCand(null)}
       />
+
+      {/* Full-size candidate portrait lightbox */}
+      {photoZoom && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+          onClick={() => setPhotoZoom(null)}
+        >
+          <div
+            className="estm-card max-w-xl w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
+              <div className="min-w-0">
+                <div className="font-display text-base font-bold truncate">{photoZoom.name}</div>
+                {photoZoom.klass && <div className="text-xs font-semibold text-[var(--blue)]">{photoZoom.klass}</div>}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPhotoZoom(null)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl hover:bg-[var(--paper-2)] cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="bg-[#0b1038] flex items-center justify-center max-h-[75vh] overflow-hidden">
+              <img
+                src={photoZoom.url}
+                alt={photoZoom.name}
+                referrerPolicy="no-referrer"
+                className="max-h-[75vh] w-auto object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {pdfPreview && (
         <div

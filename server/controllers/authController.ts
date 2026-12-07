@@ -3,9 +3,9 @@ import type { Request, Response } from 'express';
 import {
   ADM,
   canonicalEmail,
-  DbUser,
+  type DbUser,
   DESKS,
-  DeskType,
+  type DeskType,
   getClassQuotaStatus,
   getDb,
   getPromoQuotaStatus,
@@ -215,7 +215,13 @@ async function buildBootstrapResponse(
     .sort((a, b) => a.sort - b.sort || a.id - b.id);
   const unreadNotifs = db.notifications.filter((n) => n.user_id === user.id && n.read_at === 0);
   const unread = unreadNotifs.length;
-  const latestNotifTs = unreadNotifs.reduce((mx, n) => Math.max(mx, n.created_at), 0);
+  const latestNotif = unreadNotifs.reduce<(typeof unreadNotifs)[number] | null>((best, n) => {
+    if (!best) return n;
+    if (n.created_at > best.created_at) return n;
+    if (n.created_at === best.created_at && n.id > best.id) return n;
+    return best;
+  }, null);
+  const latestNotifTs = latestNotif?.created_at || 0;
 
   return {
     installed,
@@ -235,6 +241,15 @@ async function buildBootstrapResponse(
     ai_limit: Number(db.settings.ai_limit || 15),
     unread_notifications: unread,
     latest_notification_ts: latestNotifTs,
+    latest_notification: latestNotif
+      ? {
+          id: latestNotif.id,
+          title: latestNotif.title,
+          body: latestNotif.body,
+          url: latestNotif.url,
+          created_at: latestNotif.created_at,
+        }
+      : null,
     announcement: db.settings[`announcement_${space}`] || '',
     filieres,
     promotions,
@@ -551,10 +566,10 @@ function validateRegisterInput(db: Awaited<ReturnType<typeof getDb>>, body: Reco
   }
   const validClasses = formatClassesForPromo(db, promo.code);
   const rawKlass = String(body?.klass || '');
-  if (validClasses.length > 0 && !validClasses.includes(rawKlass)) {
+  const klass = validClasses.length === 1 ? validClasses[0] : rawKlass || validClasses[0] || '';
+  if (validClasses.length > 1 && !validClasses.includes(klass)) {
     return { ok: false, status: 400, error: 'Choisis ta classe.' };
   }
-  const klass = rawKlass || validClasses[0] || '';
   const kairosId = normalizeKairosId(body?.kairos_id);
 
   // Security: verify email format, Kairos ID match in this class roster, class quota, and uniqueness

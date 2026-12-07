@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../models/apiClient';
 import { buildRouteUrl, parseRouteUrl, readInitialRoute } from '../models/navigationModel';
+import { showDeviceNotification } from '../models/deviceNotifications';
 import { initNotificationAudioUnlock, playNotificationSound } from '../models/notificationSound';
 import type { AppBootstrap, DeskType, PageId } from '../models/types';
 
@@ -48,7 +49,8 @@ export function useAppController() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const lastRefreshRef = useRef(0);
   const hasBootstrappedRef = useRef(false);
-  const prevNotifRef = useRef<{ userId: number; unread: number; latestTs: number } | null>(null);
+  const prevNotifRef = useRef<{ userId: number; unread: number; latestTs: number; latestId: number } | null>(null);
+  const navigateUrlRef = useRef<(url: string) => void>(() => {});
 
   const showToast = useCallback((msg: string, type: 'ok' | 'err' = 'ok') => {
     setToast({ msg, type });
@@ -85,21 +87,46 @@ export function useAppController() {
     }
     const nextUnread = res.unread_notifications || 0;
     const nextLatestTs = res.latest_notification_ts || 0;
+    const latest = res.latest_notification || null;
+    const nextLatestId = latest?.id || 0;
     const prev = prevNotifRef.current;
 
+    const triggerDeviceAndSound = () => {
+      playNotificationSound();
+      void showDeviceNotification({
+        title: latest?.title || 'ESTM Entraide',
+        body: latest?.body || 'Tu as reçu une nouvelle notification.',
+        url: latest?.url || '/?page=notifications',
+        tag: nextLatestId ? `estm-notif-${nextLatestId}` : 'estm-notif',
+        onNavigateUrl: (url) => navigateUrlRef.current(url),
+      });
+    };
+
     if (!prev || prev.userId !== res.user.id) {
-      prevNotifRef.current = { userId: res.user.id, unread: nextUnread, latestTs: nextLatestTs };
+      prevNotifRef.current = {
+        userId: res.user.id,
+        unread: nextUnread,
+        latestTs: nextLatestTs,
+        latestId: nextLatestId,
+      };
       if (!firstRun && nextUnread > 0) {
-        playNotificationSound();
+        triggerDeviceAndSound();
       }
       return;
     }
 
-    const hasNewNotif = nextUnread > prev.unread || (nextUnread > 0 && nextLatestTs > prev.latestTs);
-    prevNotifRef.current = { userId: res.user.id, unread: nextUnread, latestTs: nextLatestTs };
+    const hasNewNotif =
+      nextUnread > prev.unread ||
+      (nextUnread > 0 && (nextLatestTs > prev.latestTs || (nextLatestId > 0 && nextLatestId !== prev.latestId)));
+    prevNotifRef.current = {
+      userId: res.user.id,
+      unread: nextUnread,
+      latestTs: nextLatestTs,
+      latestId: nextLatestId,
+    };
     if (hasNewNotif) {
-      playNotificationSound();
-      setToast({ msg: 'Nouvelle notification reçue.', type: 'ok' });
+      triggerDeviceAndSound();
+      setToast({ msg: latest?.title ? `${latest.title}` : 'Nouvelle notification reçue.', type: 'ok' });
     }
   }, []);
 
@@ -134,14 +161,14 @@ export function useAppController() {
     if (!isSignedIn) return;
     const refreshIfStale = () => {
       if (document.visibilityState !== 'visible') return;
-      if (Date.now() - lastRefreshRef.current < 30000) return;
+      if (Date.now() - lastRefreshRef.current < 15000) return;
       loadBootstrap();
     };
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
         loadBootstrap();
       }
-    }, 60000);
+    }, 25000);
     window.addEventListener('focus', refreshIfStale);
     document.addEventListener('visibilitychange', refreshIfStale);
     return () => {
@@ -202,6 +229,10 @@ export function useAppController() {
     },
     [navigate, pushCurrentSnapshot]
   );
+
+  useEffect(() => {
+    navigateUrlRef.current = navigateUrl;
+  }, [navigateUrl]);
 
   const openPost = useCallback(
     (postId: number) => {

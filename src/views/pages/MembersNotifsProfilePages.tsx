@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, CheckCheck, ExternalLink, KeyRound, LogOut, Mail, MessageSquare, Search, Trash2, UserCheck, Users, Volume2, VolumeX } from 'lucide-react';
+import { Bell, BellOff, CheckCheck, ExternalLink, KeyRound, LogOut, Mail, MessageSquare, Search, Smartphone, Trash2, UserCheck, Users, Volume2, VolumeX } from 'lucide-react';
 import { ago, apiFetch, buildTeamsChatUrl } from '../../models/apiClient';
+import {
+  getDeviceNotificationPermission,
+  isDeviceNotificationEnabled,
+  isDeviceNotificationSupported,
+  requestDeviceNotificationPermission,
+  setDeviceNotificationEnabled,
+  showDeviceNotification,
+} from '../../models/deviceNotifications';
 import {
   isNotificationSoundEnabled,
   playNotificationSound,
@@ -122,6 +130,8 @@ export function NotificationsPage({
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [soundOn, setSoundOn] = useState<boolean>(() => isNotificationSoundEnabled());
+  const [devicePerm, setDevicePerm] = useState(() => getDeviceNotificationPermission());
+  const [deviceOn, setDeviceOn] = useState<boolean>(() => isDeviceNotificationEnabled());
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   const load = async () => {
@@ -152,6 +162,57 @@ export function NotificationsPage({
     }
   };
 
+  const handleToggleDevice = async () => {
+    if (!isDeviceNotificationSupported()) {
+      onToast?.('Ce navigateur ne prend pas en charge les notifications écran.', 'err');
+      return;
+    }
+    if (devicePerm !== 'granted') {
+      const perm = await requestDeviceNotificationPermission();
+      setDevicePerm(perm);
+      if (perm === 'granted') {
+        setDeviceOn(true);
+        playNotificationSound(true);
+        await showDeviceNotification({
+          title: 'ESTM Entraide',
+          body: 'Les notifications sur l’écran de ton appareil sont activées avec le son.',
+          force: true,
+          onNavigateUrl,
+        });
+        onToast?.('Notifications sur l’écran activées.');
+      } else {
+        onToast?.('Autorise les notifications dans les réglages du navigateur.', 'err');
+      }
+      return;
+    }
+    const next = !deviceOn;
+    setDeviceOn(next);
+    setDeviceNotificationEnabled(next);
+    onToast?.(next ? 'Notifications sur l’écran activées.' : 'Notifications sur l’écran désactivées.');
+  };
+
+  const handleTestNotification = async () => {
+    playNotificationSound(true);
+    let perm = getDeviceNotificationPermission();
+    if (perm === 'default') {
+      perm = await requestDeviceNotificationPermission();
+      setDevicePerm(perm);
+    }
+    if (perm === 'granted') {
+      setDeviceOn(true);
+      setDeviceNotificationEnabled(true);
+      await showDeviceNotification({
+        title: 'Test · ESTM Entraide',
+        body: 'Les alertes s’affichent sur ton écran accompagnées du son.',
+        force: true,
+        onNavigateUrl,
+      });
+      onToast?.('Notification écran et son déclenchés.');
+    } else {
+      onToast?.('Son déclenché. Autorise les notifications dans le navigateur pour l’affichage écran.');
+    }
+  };
+
   const markAllRead = async () => {
     const prev = items;
     const now = Math.floor(Date.now() / 1000);
@@ -173,9 +234,33 @@ export function NotificationsPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold">Notifications</h1>
-          <p className="text-sm text-[var(--ink-2)]">Alertes Guichet, Entraide, Groupes et Vote Numérique.</p>
+          <p className="text-sm text-[var(--ink-2)]">Alertes écran + son pour Guichet, Entraide, Groupes et Vote Numérique.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {isDeviceNotificationSupported() && (
+            <button
+              type="button"
+              onClick={handleToggleDevice}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
+                devicePerm === 'granted' && deviceOn
+                  ? 'border-[var(--ok)] bg-[var(--ok-soft)] text-[var(--ok)]'
+                  : 'border-[var(--line-2)] text-[var(--ink-2)] hover:text-[var(--blue)]'
+              }`}
+            >
+              {devicePerm === 'granted' && deviceOn ? (
+                <Smartphone className="h-3.5 w-3.5" />
+              ) : (
+                <BellOff className="h-3.5 w-3.5" />
+              )}
+              {devicePerm === 'granted'
+                ? deviceOn
+                  ? 'Écran activé'
+                  : 'Écran coupé'
+                : devicePerm === 'denied'
+                  ? 'Écran bloqué'
+                  : 'Activer sur l’écran'}
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleSound}
@@ -190,10 +275,10 @@ export function NotificationsPage({
           </button>
           <button
             type="button"
-            onClick={() => playNotificationSound(true)}
+            onClick={handleTestNotification}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-2)] px-3 py-2 text-xs font-semibold text-[var(--ink-2)] hover:text-[var(--blue)] cursor-pointer"
           >
-            <Bell className="h-3.5 w-3.5" /> Tester le son
+            <Bell className="h-3.5 w-3.5" /> Tester alerte + son
           </button>
           {items.length > 0 && (
             <>
@@ -323,6 +408,8 @@ export function ProfilePage({
   const [newEmail, setNewEmail] = useState('');
   const [emailPw, setEmailPw] = useState('');
   const [soundOn, setSoundOn] = useState<boolean>(() => isNotificationSoundEnabled());
+  const [devicePerm, setDevicePerm] = useState(() => getDeviceNotificationPermission());
+  const [deviceOn, setDeviceOn] = useState<boolean>(() => isDeviceNotificationEnabled());
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPw, setSavingPw] = useState(false);
   const [savingEmail, setSavingEmail] = useState(false);
@@ -528,12 +615,58 @@ export function ProfilePage({
 
       <div className="estm-card p-5 space-y-3">
         <h2 className="flex items-center gap-2 font-display text-base font-bold">
-          <Bell className="h-4 w-4 text-[var(--blue)]" /> Notifications & Son
+          <Bell className="h-4 w-4 text-[var(--blue)]" /> Notifications écran & Son
         </h2>
         <p className="text-xs text-[var(--ink-2)]">
-          Entends un signal sonore dès qu’une notification automatique arrive (questions, guichet, groupes, vote, agenda).
+          Affiche les notifications automatiques directement sur l’écran de ton appareil accompagnées d’un signal sonore (questions, guichet, groupes, vote, agenda).
         </p>
         <div className="flex flex-wrap items-center gap-2">
+          {isDeviceNotificationSupported() && (
+            <button
+              type="button"
+              onClick={async () => {
+                if (devicePerm !== 'granted') {
+                  const perm = await requestDeviceNotificationPermission();
+                  setDevicePerm(perm);
+                  if (perm === 'granted') {
+                    setDeviceOn(true);
+                    playNotificationSound(true);
+                    await showDeviceNotification({
+                      title: 'ESTM Entraide',
+                      body: 'Les notifications écran + son sont activées.',
+                      force: true,
+                    });
+                    onToast('Notifications sur l’écran activées.');
+                  } else {
+                    onToast('Autorise les notifications dans les paramètres de ton navigateur.', 'err');
+                  }
+                  return;
+                }
+                const next = !deviceOn;
+                setDeviceOn(next);
+                setDeviceNotificationEnabled(next);
+                onToast(next ? 'Notifications sur l’écran activées.' : 'Notifications sur l’écran coupées.');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
+                devicePerm === 'granted' && deviceOn
+                  ? 'bg-[var(--ok)] text-white'
+                  : 'bg-[var(--paper-2)] text-[var(--ink-2)]'
+              }`}
+            >
+              {devicePerm === 'granted' && deviceOn ? (
+                <Smartphone className="h-3.5 w-3.5" />
+              ) : (
+                <BellOff className="h-3.5 w-3.5" />
+              )}
+              {devicePerm === 'granted'
+                ? deviceOn
+                  ? 'Affichage écran activé'
+                  : 'Affichage écran coupé'
+                : devicePerm === 'denied'
+                  ? 'Écran bloqué (navigateur)'
+                  : 'Activer sur l’écran'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -556,10 +689,29 @@ export function ProfilePage({
           </button>
           <button
             type="button"
-            onClick={() => playNotificationSound(true)}
+            onClick={async () => {
+              playNotificationSound(true);
+              let perm = getDeviceNotificationPermission();
+              if (perm === 'default') {
+                perm = await requestDeviceNotificationPermission();
+                setDevicePerm(perm);
+              }
+              if (perm === 'granted') {
+                setDeviceOn(true);
+                setDeviceNotificationEnabled(true);
+                await showDeviceNotification({
+                  title: 'Test · ESTM Entraide',
+                  body: 'Voici comment s’affichent tes notifications avec le son.',
+                  force: true,
+                });
+                onToast('Alerte écran et son testés.');
+              } else {
+                onToast('Son joué. Autorise les alertes écran dans le navigateur pour voir le bandeau.');
+              }
+            }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-2)] px-4 py-2 text-xs font-bold text-[var(--ink)] hover:border-[var(--blue)] hover:text-[var(--blue)] cursor-pointer"
           >
-            <Bell className="h-3.5 w-3.5" /> Tester le son
+            <Bell className="h-3.5 w-3.5" /> Tester écran + son
           </button>
         </div>
       </div>

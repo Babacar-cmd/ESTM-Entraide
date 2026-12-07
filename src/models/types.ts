@@ -336,6 +336,13 @@ export interface AppBootstrap {
   ai_limit: number;
   unread_notifications: number;
   latest_notification_ts?: number;
+  latest_notification?: {
+    id: number;
+    title: string;
+    body: string;
+    url: string;
+    created_at: number;
+  } | null;
   announcement: string;
   filieres: Filiere[];
   promotions: Promotion[];

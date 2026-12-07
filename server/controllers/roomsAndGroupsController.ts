@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { DbState, DbUser, nextId, saveDb } from '../models/databaseModel.ts';
+import { type DbState, type DbUser, nextId, saveDb } from '../models/databaseModel.ts';
 import {
   auditLog,
   canModerate,

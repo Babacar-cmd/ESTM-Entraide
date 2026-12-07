@@ -431,7 +431,7 @@ export function AuthPage({
                               placeholder="Ex. 202401234"
                             />
                           </div>
-                          <div className={`grid gap-3 ${promoClasses.length >= 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                          <div className={`grid gap-3 ${promoClasses.length > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                             <div>
                               <label className="mb-1 block text-xs font-bold">Niveau</label>
                               <select
@@ -468,7 +468,7 @@ export function AuthPage({
                                 ))}
                               </select>
                             </div>
-                            {promoClasses.length >= 1 && (
+                            {promoClasses.length > 1 && (
                               <div>
                                 <label className="mb-1 block text-xs font-bold">Classe</label>
                                 <select
@@ -486,7 +486,9 @@ export function AuthPage({
                             )}
                           </div>
                           <div className="rounded-xl bg-[var(--paper-2)] px-3 py-2 text-[11px] font-medium text-[var(--ink-2)]">
-                            Renseigne l’identifiant Kairos, l’adresse e-mail et la classe enregistrés par l’administration.
+                            {promoClasses.length > 1
+                              ? 'Renseigne l’identifiant Kairos, l’adresse e-mail et la classe enregistrés par l’administration.'
+                              : 'Renseigne l’identifiant Kairos et l’adresse e-mail enregistrés par l’administration.'}
                           </div>
                         </div>
                       );

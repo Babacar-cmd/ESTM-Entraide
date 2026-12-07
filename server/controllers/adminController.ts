@@ -2,9 +2,9 @@ import crypto from 'crypto';
 import type { Request, Response } from 'express';
 import {
   canonicalEmail,
-  ClassRosterEntry,
-  DbState,
-  DbUser,
+  type ClassRosterEntry,
+  type DbState,
+  type DbUser,
   getClassQuotaStatus,
   getPromoQuotaStatus,
   hashPassword,

@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import type { Request, Response } from 'express';
 import {
   DESKS,
-  DeskType,
+  type DeskType,
   nextId,
   sanitizeUser,
   saveDb,

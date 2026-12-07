@@ -2,11 +2,11 @@ import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
 import {
   ADM,
-  DbState,
-  DbStoredFile,
-  DbUser,
+  type DbState,
+  type DbStoredFile,
+  type DbUser,
   DESKS,
-  DeskType,
+  type DeskType,
   nextId,
 } from './databaseModel.ts';
 

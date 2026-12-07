@@ -1,8 +1,8 @@
 import type { Request, Response } from 'express';
 import {
   ADM,
-  DbState,
-  DbUser,
+  type DbState,
+  type DbUser,
   getDb,
   passwordVersion,
   sessionSecret,

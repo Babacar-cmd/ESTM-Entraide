@@ -1,4 +1,4 @@
-import { NextFunction, Request, RequestHandler, Response, Router } from 'express';
+import { type NextFunction, type Request, type RequestHandler, type Response, Router } from 'express';
 import * as authCtrl from '../controllers/authController.ts';
 import * as homeCtrl from '../controllers/homeController.ts';
 import * as postsCtrl from '../controllers/postsController.ts';

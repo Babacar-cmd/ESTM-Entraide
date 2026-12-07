@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import type { Request } from 'express';
-import { DbState, sessionSecret } from './databaseModel.ts';
+import { type DbState, sessionSecret } from './databaseModel.ts';
 import { nowSec } from './domainModel.ts';
 
 export interface MicrosoftOAuthStatePayload {

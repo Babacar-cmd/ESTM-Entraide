@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -19,6 +19,7 @@ import {
   Newspaper,
   Settings,
   ShoppingBag,
+  Smartphone,
   Sun,
   User as UserIcon,
   Users,
@@ -26,6 +27,15 @@ import {
   X,
 } from 'lucide-react';
 import type { GuichetPrefill, ThemeMode, ToastState } from '../controllers/useAppController';
+import {
+  dismissDeviceNotificationPrompt,
+  getDeviceNotificationPermission,
+  isDeviceNotificationPromptDismissed,
+  isDeviceNotificationSupported,
+  requestDeviceNotificationPermission,
+  showDeviceNotification,
+} from '../models/deviceNotifications';
+import { playNotificationSound, setNotificationSoundEnabled } from '../models/notificationSound';
 import {
   getActiveSpaceLabel,
   getPrimaryNavDescriptors,
@@ -170,6 +180,26 @@ export function AppLayout({
   const spaceLabel = getActiveSpaceLabel(bootstrap);
   const navPrimary = getPrimaryNavDescriptors(bootstrap.lean_view);
   const navSecondary = getSecondaryNavDescriptors(bootstrap);
+  const [devicePerm, setDevicePerm] = useState(() => getDeviceNotificationPermission());
+  const [notifPromptDismissed, setNotifPromptDismissed] = useState(() => isDeviceNotificationPromptDismissed());
+
+  const handleEnableDeviceNotif = async () => {
+    const perm = await requestDeviceNotificationPermission();
+    setDevicePerm(perm);
+    if (perm === 'granted') {
+      setNotificationSoundEnabled(true);
+      playNotificationSound(true);
+      await showDeviceNotification({
+        title: 'ESTM Entraide',
+        body: 'Les notifications s’afficheront désormais sur ton écran avec le son.',
+        force: true,
+        onNavigateUrl,
+      });
+      onToast('Notifications écran et son activés.');
+    } else {
+      onToast('Autorise les notifications dans ton navigateur pour les recevoir sur l’écran.', 'err');
+    }
+  };
 
   const renderPage = () => {
     switch (page) {
@@ -431,6 +461,34 @@ export function AppLayout({
           </header>
 
           <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-24 lg:px-8 lg:py-7 lg:pb-10">
+            {isDeviceNotificationSupported() && devicePerm === 'default' && !notifPromptDismissed && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line-2)] bg-[var(--paper)] px-4 py-3 shadow-xs">
+                <div className="flex items-center gap-2.5 text-xs text-[var(--ink-2)]">
+                  <Smartphone className="h-4 w-4 text-[var(--blue)] shrink-0" />
+                  <span>Active les notifications sur l’écran de ton appareil avec signal sonore.</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleEnableDeviceNotif}
+                    className="estm-btn-primary px-3.5 py-1.5 text-xs whitespace-nowrap cursor-pointer"
+                  >
+                    Activer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dismissDeviceNotificationPrompt();
+                      setNotifPromptDismissed(true);
+                    }}
+                    className="rounded-lg p-1.5 text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+                    aria-label="Fermer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
             {((page !== 'home' && !(page === 'help' && selectedPostId !== null) && !(page === 'groups' && selectedGroupId !== null)) ||
               (isAdmin && bootstrap.space !== 'ADM')) && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

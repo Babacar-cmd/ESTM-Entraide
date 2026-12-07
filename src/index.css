@@ -608,6 +608,216 @@ textarea:focus-visible {
   background: var(--ink-3);
 }
 
+/* Vote Numérique — Ceremonial Stage & Heroic Winner Choreography */
+.estm-vote-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  background:
+    radial-gradient(620px circle at 92% 8%, rgba(243, 178, 27, 0.22), transparent 58%),
+    radial-gradient(520px circle at 6% 100%, rgba(107, 126, 255, 0.28), transparent 58%),
+    linear-gradient(140deg, #0b1147 0%, #1a27a8 52%, #0d155c 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 24px 52px -28px rgba(10, 14, 38, 0.72);
+}
+
+.estm-winner-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  background:
+    radial-gradient(680px circle at 24% 25%, rgba(243, 178, 27, 0.26), transparent 62%),
+    radial-gradient(560px circle at 86% 80%, rgba(107, 126, 255, 0.28), transparent 60%),
+    linear-gradient(135deg, #0b1142 0%, #16217a 46%, #0c124a 100%);
+  border: 1px solid rgba(243, 178, 27, 0.42);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 168, 0.28),
+    0 28px 60px -26px rgba(12, 17, 66, 0.8),
+    0 0 42px -12px rgba(243, 178, 27, 0.25);
+  animation: estm-winner-stage-in 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.estm-winner-rays {
+  position: absolute;
+  inset: -45%;
+  background: conic-gradient(
+    from 0deg at 30% 50%,
+    transparent 0deg,
+    rgba(243, 178, 27, 0.12) 18deg,
+    transparent 36deg,
+    rgba(255, 255, 255, 0.06) 54deg,
+    transparent 72deg,
+    rgba(243, 178, 27, 0.11) 96deg,
+    transparent 120deg,
+    rgba(124, 140, 255, 0.1) 150deg,
+    transparent 185deg,
+    rgba(243, 178, 27, 0.12) 220deg,
+    transparent 260deg,
+    rgba(255, 255, 255, 0.07) 300deg,
+    transparent 360deg
+  );
+  filter: blur(18px);
+  animation: estm-orbit-spin 28s linear infinite;
+  pointer-events: none;
+}
+
+.estm-winner-sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 32%,
+    rgba(255, 244, 204, 0.14) 48%,
+    rgba(243, 178, 27, 0.18) 51%,
+    rgba(255, 255, 255, 0.08) 55%,
+    transparent 70%
+  );
+  transform: translateX(-130%);
+  animation: estm-light-sweep 5.2s cubic-bezier(0.4, 0, 0.2, 1) 0.5s infinite;
+  pointer-events: none;
+}
+
+.estm-winner-crest {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  border-radius: 9999px;
+  animation: estm-winner-reveal 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+
+.estm-winner-halo-outer {
+  position: absolute;
+  inset: -14px;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, rgba(243, 178, 27, 0.52), rgba(243, 178, 27, 0.16) 58%, transparent 78%);
+  filter: blur(12px);
+  animation: estm-halo-pulse 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.estm-winner-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  padding: 4px;
+  background: conic-gradient(
+    from 0deg,
+    #f9d976 0deg,
+    #f3b21b 65deg,
+    rgba(255, 255, 255, 0.92) 115deg,
+    #d98a00 180deg,
+    #f9d976 245deg,
+    rgba(124, 140, 255, 0.9) 295deg,
+    #f3b21b 340deg,
+    #f9d976 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: estm-orbit-spin 7s linear infinite;
+  pointer-events: none;
+}
+
+.estm-winner-ring-dashed {
+  position: absolute;
+  inset: -8px;
+  border-radius: 9999px;
+  border: 1.5px dashed rgba(249, 217, 118, 0.55);
+  animation: estm-orbit-spin 16s linear infinite reverse;
+  pointer-events: none;
+}
+
+.estm-winner-frame-inner {
+  position: relative;
+  z-index: 2;
+  padding: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(145deg, #ffe794 0%, #f3b21b 52%, #b87300 100%);
+  box-shadow:
+    0 18px 40px -12px rgba(6, 9, 34, 0.8),
+    0 0 28px rgba(243, 178, 27, 0.45);
+}
+
+.estm-winner-crest-card {
+  position: relative;
+  border-radius: 22px;
+  padding: 4px;
+  background: linear-gradient(135deg, #ffe58f 0%, #f3b21b 45%, #c77d00 100%);
+  box-shadow:
+    0 16px 34px -16px rgba(243, 178, 27, 0.65),
+    0 0 24px rgba(243, 178, 27, 0.24);
+  animation: estm-winner-card-glow 3.4s ease-in-out infinite;
+}
+
+.estm-winner-spark {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  background: #ffe58f;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  pointer-events: none;
+  z-index: 4;
+  animation: estm-twinkle 2.4s ease-in-out infinite;
+}
+
+.estm-winner-crown {
+  animation: estm-crown-float 3.2s ease-in-out infinite;
+}
+
+@keyframes estm-winner-stage-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes estm-winner-reveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.82) translate3d(0, 14px, 0);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+    filter: blur(0px);
+  }
+}
+
+@keyframes estm-winner-card-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 14px 30px -14px rgba(243, 178, 27, 0.5),
+      0 0 18px rgba(243, 178, 27, 0.2);
+  }
+  50% {
+    box-shadow:
+      0 18px 38px -12px rgba(243, 178, 27, 0.8),
+      0 0 32px rgba(243, 178, 27, 0.42);
+  }
+}
+
+@keyframes estm-crown-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-2deg);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0) rotate(2deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .estm-stage-aurora,
   .estm-stage-sweep,
@@ -617,7 +827,17 @@ textarea:focus-visible {
   .estm-aura-ring,
   .estm-fig-boy,
   .estm-fig-girl,
-  .estm-page-enter {
+  .estm-page-enter,
+  .estm-winner-stage,
+  .estm-winner-rays,
+  .estm-winner-sweep,
+  .estm-winner-crest,
+  .estm-winner-halo-outer,
+  .estm-winner-ring,
+  .estm-winner-ring-dashed,
+  .estm-winner-crest-card,
+  .estm-winner-spark,
+  .estm-winner-crown {
     animation: none;
   }
 }
