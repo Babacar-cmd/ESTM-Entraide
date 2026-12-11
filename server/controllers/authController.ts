@@ -162,7 +162,7 @@ async function buildBootstrapResponse(
         class_quotas[c.name] = {
           max_students: cq.max_students,
           registered_count: cq.registered_count,
-          remaining_slots: cq.max_students > 0 ? cq.remaining_slots : null,
+          remaining_slots: cq.max_students > 0 || cq.roster.length > 0 ? cq.remaining_slots : null,
           roster_count: cq.roster.length,
         };
       }
@@ -176,7 +176,7 @@ async function buildBootstrapResponse(
         classes,
         max_students: pq.max_students,
         registered_count: pq.registered_count,
-        remaining_slots: pq.max_students > 0 ? pq.remaining_slots : null,
+        remaining_slots: pq.max_students > 0 || pq.allowed_emails.length > 0 ? pq.remaining_slots : null,
         roster_count: pq.allowed_emails.length,
         class_quotas,
       };
@@ -534,7 +534,10 @@ function validateRegisterInput(db: Awaited<ReturnType<typeof getDb>>, body: Reco
 
   const kind = body?.kind === 'staff' ? 'staff' : 'student';
   const name = String(body?.name || '').trim().slice(0, 80);
-  const email = String(body?.email || '').trim().toLowerCase().slice(0, 120);
+  const email = String(body?.email || '')
+    .replace(/[\u200B-\u200D\uFEFF\s]+/g, '')
+    .toLowerCase()
+    .slice(0, 120);
   const password = String(body?.password || '');
 
   if (name.length < 2) {
@@ -570,15 +573,15 @@ function validateRegisterInput(db: Awaited<ReturnType<typeof getDb>>, body: Reco
     return { ok: false, status: 400, error: 'Choisis ta promotion.' };
   }
   const validClasses = formatClassesForPromo(db, promo.code);
-  const rawKlass = String(body?.klass || '');
+  const rawKlass = String(body?.klass || '').trim().toUpperCase();
   const klass = validClasses.length === 1 ? validClasses[0] : rawKlass || validClasses[0] || '';
   if (validClasses.length > 1 && !validClasses.includes(klass)) {
     return { ok: false, status: 400, error: 'Choisis ta classe.' };
   }
   const kairosId = normalizeKairosId(body?.kairos_id);
 
-  // Security: verify email format, Kairos ID match in this class roster, class quota, and uniqueness
-  // Return a single generic error without revealing which check failed.
+  // Security: verify email format, Kairos ID match in this class roster, and uniqueness.
+  // Avoid leaking information unless the caller proved exact knowledge of (email, kairos_id) in the promotion/user record.
   if (!isValidRosterEmail(email) || kairosId.length < 2) {
     return { ok: false, status: 403, error: GENERIC_REGISTER_REJECT_MSG };
   }
@@ -586,18 +589,38 @@ function validateRegisterInput(db: Awaited<ReturnType<typeof getDb>>, body: Reco
   const canon = canonicalEmail(email);
   const classQuota = getClassQuotaStatus(db, promo.code, klass);
   const rosterEntry = classQuota.by_email_canon.get(canon);
-  const emailTaken = db.users.some((u) => canonicalEmail(u.email) === canon);
-  const kairosTaken = db.users.some((u) => normalizeKairosId(u.kairos_id) === kairosId);
+  const rosterMatched = Boolean(rosterEntry && normalizeKairosId(rosterEntry.kairos_id) === kairosId);
 
-  if (
-    classQuota.max_students <= 0 ||
-    classQuota.roster.length === 0 ||
-    classQuota.remaining_slots <= 0 ||
-    !rosterEntry ||
-    normalizeKairosId(rosterEntry.kairos_id) !== kairosId ||
-    emailTaken ||
-    kairosTaken
-  ) {
+  const existingByEmail = db.users.find((u) => canonicalEmail(u.email) === canon);
+  const existingByKairos = db.users.find((u) => normalizeKairosId(u.kairos_id) === kairosId);
+  const emailTaken = Boolean(existingByEmail);
+  const kairosTaken = Boolean(existingByKairos);
+
+  const exactExistingSameStudent = Boolean(
+    existingByEmail &&
+      existingByEmail.level === promo.code &&
+      normalizeKairosId(existingByEmail.kairos_id) === kairosId
+  );
+
+  if (rosterMatched) {
+    if (emailTaken || kairosTaken) {
+      return {
+        ok: false,
+        status: 409,
+        error: exactExistingSameStudent
+          ? 'Un compte existe déjà avec cette adresse e-mail et cet identifiant Kairos. Connecte-toi directement depuis l’écran Connexion.'
+          : 'Un compte utilise déjà cette adresse e-mail ou cet identifiant Kairos. Connecte-toi ou contacte l’administration.',
+      };
+    }
+  } else {
+    if (exactExistingSameStudent) {
+      return {
+        ok: false,
+        status: 409,
+        error:
+          'Un compte existe déjà avec cette adresse e-mail et cet identifiant Kairos dans cette promotion. Connecte-toi directement depuis l’écran Connexion.',
+      };
+    }
     return { ok: false, status: 403, error: GENERIC_REGISTER_REJECT_MSG };
   }
 

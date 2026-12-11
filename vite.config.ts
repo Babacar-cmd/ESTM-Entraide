@@ -81,7 +81,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,webp,jpg,svg,woff2}'],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           navigateFallback: 'index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/push-sw\.js$/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/push-sw\.js$/, /\.mp4$/i],
           runtimeCaching: [
             {
               urlPattern: ({url}) => url.pathname.startsWith('/api/'),

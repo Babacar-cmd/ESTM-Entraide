@@ -95,7 +95,7 @@ export async function getAdminOverview(req: Request, res: Response): Promise<voi
           name: c.name,
           max_students: cq.max_students,
           registered_count: cq.registered_count,
-          remaining_slots: cq.max_students > 0 ? cq.remaining_slots : null,
+          remaining_slots: cq.max_students > 0 || cq.roster.length > 0 ? cq.remaining_slots : null,
           entries: cq.roster.map((entry) => {
             const ru = byCanon.get(canonicalEmail(entry.email));
             return {
@@ -114,7 +114,7 @@ export async function getAdminOverview(req: Request, res: Response): Promise<voi
         name: p.name,
         max_students: q.max_students,
         registered_count: q.registered_count,
-        remaining_slots: q.max_students > 0 ? q.remaining_slots : null,
+        remaining_slots: q.max_students > 0 || q.allowed_emails.length > 0 ? q.remaining_slots : null,
         allowed_emails: q.allowed_emails,
         classes,
         entries: q.allowed_emails.map((em) => {
@@ -470,9 +470,6 @@ export async function manageAdminPromos(req: Request, res: Response): Promise<vo
       return;
     }
 
-    const rawMax = Number(req.body?.max_students ?? 0);
-    const maxStudents = Number.isFinite(rawMax) ? Math.max(0, Math.min(1000, Math.floor(rawMax))) : 0;
-
     const validRoster: ClassRosterEntry[] = [];
     const invalidEntries: string[] = [];
     const seenCanon = new Set<string>();
@@ -482,7 +479,10 @@ export async function manageAdminPromos(req: Request, res: Response): Promise<vo
     const rawEntries: Array<{ email: string; kairos_id: string; rawLabel: string }> = [];
     if (Array.isArray(req.body?.entries)) {
       for (const item of req.body.entries) {
-        const email = String(item?.email || '').replace(/^[<"']+|[>"']+$/g, '').trim().toLowerCase();
+        const email = String(item?.email || '')
+          .replace(/^[<"']+|[>"']+$/g, '')
+          .replace(/[\u200B-\u200D\uFEFF\s]+/g, '')
+          .toLowerCase();
         const kairos_id = normalizeKairosId(item?.kairos_id);
         if (!email && !kairos_id) continue;
         rawEntries.push({ email, kairos_id, rawLabel: `${kairos_id || '?'} ${email || '?'}` });
@@ -492,7 +492,10 @@ export async function manageAdminPromos(req: Request, res: Response): Promise<vo
       for (const line of lines) {
         const trimmed = line.trim();
         if (!trimmed) continue;
-        const parts = trimmed.split(/[\s,;|]+/).map((s) => s.replace(/^[<"']+|[>"']+$/g, '').trim()).filter(Boolean);
+        const parts = trimmed
+          .split(/[\s,;|]+/)
+          .map((s) => s.replace(/^[<"']+|[>"']+$/g, '').replace(/[\u200B-\u200D\uFEFF]+/g, '').trim())
+          .filter(Boolean);
         const emailTok = parts.find((tok) => tok.includes('@')) || '';
         const kairosTok = parts.find((tok) => tok !== emailTok) || '';
         rawEntries.push({
@@ -518,6 +521,8 @@ export async function manageAdminPromos(req: Request, res: Response): Promise<vo
       validRoster.push({ email: item.email, kairos_id: item.kairos_id });
     }
 
+    // One Kairos ID + one e-mail identifies one student: class size equals unique roster count.
+    const maxStudents = validRoster.length;
     targetClass.max_students = maxStudents;
     targetClass.roster = validRoster;
 
@@ -553,7 +558,7 @@ export async function manageAdminPromos(req: Request, res: Response): Promise<vo
       duplicate_count: duplicateCount,
       max_students: cq.max_students,
       registered_count: cq.registered_count,
-      remaining_slots: cq.max_students > 0 ? cq.remaining_slots : null,
+      remaining_slots: cq.max_students > 0 || cq.roster.length > 0 ? cq.remaining_slots : null,
     });
     return;
   }

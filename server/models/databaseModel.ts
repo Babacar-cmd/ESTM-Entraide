@@ -1272,9 +1272,10 @@ export function getClassQuotaStatus(db: DbState, promoCode: string, className: s
   const promoClasses = db.classes
     .filter((c) => c.promo === promoCode)
     .sort((a, b) => a.sort - b.sort || a.id - b.id);
+  const normClassName = String(className || '').trim().toUpperCase();
   const cls =
-    promoClasses.find((c) => c.name === className) ||
-    (!className && promoClasses.length === 1 ? promoClasses[0] : undefined);
+    promoClasses.find((c) => c.name.trim().toUpperCase() === normClassName) ||
+    (!normClassName && promoClasses.length === 1 ? promoClasses[0] : undefined);
   const resolvedClassName = cls?.name || className || '';
   const maxStudents = Math.max(0, Math.floor(Number(cls?.max_students || 0)));
   const rawRoster = Array.isArray(cls?.roster) ? cls.roster : [];
@@ -1285,7 +1286,9 @@ export function getClassQuotaStatus(db: DbState, promoCode: string, className: s
   const byKairos = new Map<string, ClassRosterEntry>();
 
   for (const item of rawRoster) {
-    const email = String(item?.email || '').trim().toLowerCase();
+    const email = String(item?.email || '')
+      .replace(/[\u200B-\u200D\uFEFF\s]+/g, '')
+      .toLowerCase();
     const kairos = normalizeKairosId(item?.kairos_id);
     if (!email || !kairos) continue;
     const canon = canonicalEmail(email);
@@ -1298,20 +1301,22 @@ export function getClassQuotaStatus(db: DbState, promoCode: string, className: s
     byKairos.set(kairos, entry);
   }
 
+  const resolvedNorm = resolvedClassName.trim().toUpperCase();
   const registeredUsers = db.users.filter(
     (u) =>
       (u.role === 'student' || u.role === 'manager') &&
       u.level === promoCode &&
-      (promoClasses.length <= 1 || !resolvedClassName || u.klass === resolvedClassName) &&
+      (promoClasses.length <= 1 || !resolvedNorm || u.klass.trim().toUpperCase() === resolvedNorm) &&
       (u.status === 'active' || u.status === 'suspended')
   );
   const registeredCount = registeredUsers.length;
-  const remainingSlots = maxStudents > 0 ? Math.max(0, maxStudents - registeredCount) : 0;
+  const effectiveMax = roster.length > 0 ? roster.length : maxStudents;
+  const remainingSlots = effectiveMax > 0 ? Math.max(0, effectiveMax - registeredCount) : 0;
 
   return {
     cls,
     class_name: resolvedClassName,
-    max_students: maxStudents,
+    max_students: effectiveMax,
     roster,
     by_email_canon: byEmailCanon,
     by_kairos: byKairos,
@@ -1367,7 +1372,8 @@ export function getPromoQuotaStatus(db: DbState, promoCode: string) {
       (u.status === 'active' || u.status === 'suspended')
   );
   const registeredCount = registeredUsers.length;
-  const remainingSlots = maxStudents > 0 ? Math.max(0, maxStudents - registeredCount) : 0;
+  const effectiveMax = maxStudents > 0 ? Math.max(maxStudents, allowedEmails.length) : allowedEmails.length;
+  const remainingSlots = effectiveMax > 0 ? Math.max(0, effectiveMax - registeredCount) : 0;
   return {
     promo,
     max_students: maxStudents,

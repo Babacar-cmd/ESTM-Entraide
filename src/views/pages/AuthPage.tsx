@@ -1,9 +1,7 @@
-import { ArrowLeft, Eye, EyeOff, KeyRound, Mail, Moon, PlayCircle, ShieldCheck, Sun, UserPlus } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, Mail, Moon, ShieldCheck, Sun, UserPlus } from 'lucide-react';
 import { useAuthController } from '../../controllers/useAuthController';
 import { DESK_LABELS } from '../../models/apiClient';
 import type { AppBootstrap, DeskType } from '../../models/types';
-import { AuthTutorialModal } from '../components/AuthTutorialModal';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 
 export function AuthPage({
@@ -20,20 +18,11 @@ export function AuthPage({
   onToast: (msg: string, type?: 'ok' | 'err') => void;
 }) {
   const auth = useAuthController({ bootstrap, onSuccess, onToast });
-  const [tutorialOpen, setTutorialOpen] = useState(false);
 
   return (
     <div className="min-h-[100dvh] flex flex-col justify-between px-3.5 py-4 sm:px-6 sm:py-5 md:px-8">
-      <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-end gap-2 sm:gap-3">
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => setTutorialOpen(true)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--blue)] hover:text-[var(--blue)] transition-colors cursor-pointer"
-          >
-            <PlayCircle className="h-4 w-4 text-[var(--blue)] shrink-0" />
-            <span>Guide vidéo</span>
-          </button>
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-end gap-3">
+        <div className="flex items-center gap-2">
           <PWAInstallButton compact />
           <button
             type="button"
@@ -731,26 +720,12 @@ export function AuthPage({
               </form>
             )}
           </div>
-          {bootstrap.installed && (
-            <div className="mt-3 flex justify-center">
-              <button
-                type="button"
-                onClick={() => setTutorialOpen(true)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-[var(--blue)] hover:bg-[var(--blue-soft)] transition-colors cursor-pointer"
-              >
-                <PlayCircle className="h-4 w-4 shrink-0" />
-                <span>Comment s’inscrire et se connecter ? Voir le tutoriel vidéo</span>
-              </button>
-            </div>
-          )}
         </section>
       </main>
 
       <footer className="mx-auto w-full max-w-6xl px-2 pt-4 text-center text-[11px] sm:text-xs text-[var(--ink-3)]">
         ESTM Entraide · École Supérieure de Technologies et de Management — Dakar
       </footer>
-
-      <AuthTutorialModal open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
     </div>
   );
 }
