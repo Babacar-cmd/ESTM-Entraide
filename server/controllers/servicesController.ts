@@ -562,16 +562,20 @@ export async function getVote(req: Request, res: Response): Promise<void> {
   const ctx = await requireAuth(req, res);
   if (!ctx) return;
   const { db, user } = ctx;
-  const isAdmin = user.role === 'admin' || isStaffOk(user);
+  const isSupervisor =
+    user.role === 'admin' ||
+    (isStaffOk(user) && (user.staff_role === 'accueil' || user.staff_role === 'communication'));
   const el = [...db.vote_elections].sort((a, b) => b.id - a.id)[0] || null;
   if (!el) {
     res.json({ election: null });
     return;
   }
-  const eligibleUsers = db.users.filter((u) => u.role !== 'admin' && u.role !== 'staff' && u.status === 'active');
+  const eligibleUsers = isSupervisor
+    ? db.users.filter((u) => u.role !== 'admin' && u.role !== 'staff' && u.status === 'active')
+    : [];
   const voters = db.vote_voters.filter((v) => v.election_id === el.id);
-  const hasVoted = !isAdmin && voters.some((v) => v.user_id === user.id);
-  const showResults = el.status !== 'draft' && (isAdmin || el.proclaimed === 1);
+  const hasVoted = !isSupervisor && voters.some((v) => v.user_id === user.id);
+  const showResults = el.status !== 'draft' && (isSupervisor || el.proclaimed === 1);
 
   const voteCounts: Record<number, number> = {};
   let blankCount = 0;
@@ -597,17 +601,19 @@ export async function getVote(req: Request, res: Response): Promise<void> {
     });
 
   const byLevelMap: Record<string, { total: number; done: number }> = {};
-  const votedUserSet = new Set(voters.map((v) => v.user_id));
-  for (const eu of eligibleUsers) {
-    if (!byLevelMap[eu.level]) byLevelMap[eu.level] = { total: 0, done: 0 };
-    byLevelMap[eu.level].total++;
-    if (votedUserSet.has(eu.id)) byLevelMap[eu.level].done++;
+  if (isSupervisor) {
+    const votedUserSet = new Set(voters.map((v) => v.user_id));
+    for (const eu of eligibleUsers) {
+      if (!byLevelMap[eu.level]) byLevelMap[eu.level] = { total: 0, done: 0 };
+      byLevelMap[eu.level].total++;
+      if (votedUserSet.has(eu.id)) byLevelMap[eu.level].done++;
+    }
   }
 
   let votersList:
     | Array<{ name: string; email: string; kairos_id: string; promo: string; klass: string; voted_at: number }>
     | undefined;
-  if (isAdmin && el.status === 'closed') {
+  if (isSupervisor && el.status === 'closed') {
     const rosterKairosByEmail = new Map<string, string>();
     for (const cls of db.classes) {
       for (const entry of cls.roster || []) {
@@ -638,10 +644,10 @@ export async function getVote(req: Request, res: Response): Promise<void> {
       ...el,
       candidates,
       has_voted: hasVoted,
-      eligible_count: eligibleUsers.length,
-      voted_count: voters.length,
+      eligible_count: isSupervisor ? eligibleUsers.length : 0,
+      voted_count: isSupervisor ? voters.length : 0,
       blank_count: showResults ? blankCount : null,
-      by_level: Object.entries(byLevelMap).map(([level, stat]) => ({ level, ...stat })),
+      by_level: isSupervisor ? Object.entries(byLevelMap).map(([level, stat]) => ({ level, ...stat })) : [],
       voters_list: votersList,
     },
   });

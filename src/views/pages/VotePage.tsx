@@ -11,6 +11,7 @@ import {
   Lock,
   Plus,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Trophy,
   Upload,
@@ -158,7 +159,11 @@ export function VotePage({
   }, [cPhoto]);
 
   const me = bootstrap.user!;
-  const isSupervisor = me.role === 'admin' || (me.role === 'staff' && me.staff_ok === 1);
+  const isSupervisor =
+    me.role === 'admin' ||
+    (me.role === 'staff' &&
+      me.staff_ok === 1 &&
+      (me.staff_role === 'accueil' || me.staff_role === 'communication'));
 
   const createElection = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -475,20 +480,54 @@ export function VotePage({
               {election.title}
             </h1>
 
-            <div className="space-y-2 pt-1 max-w-md">
-              <div className="flex items-center justify-between text-xs text-white/85 tabular-nums">
-                <span>Participation électorale</span>
-                <span className="font-mono font-semibold text-amber-300">
-                  {election.voted_count} / {election.eligible_count} ({participationPct} %)
-                </span>
+            {isSupervisor ? (
+              <div className="space-y-2 pt-1 max-w-md">
+                <div className="flex items-center justify-between text-xs text-white/85 tabular-nums">
+                  <span>Participation électorale</span>
+                  <span className="font-mono font-semibold text-amber-300">
+                    {election.voted_count} / {election.eligible_count} ({participationPct} %)
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-white/15">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#f3b21b] to-[#ffe58f] transition-all duration-500"
+                    style={{ width: `${participationPct}%` }}
+                  />
+                </div>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-white/15">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#f3b21b] to-[#ffe58f] transition-all duration-500"
-                  style={{ width: `${participationPct}%` }}
-                />
+            ) : (
+              <div className="mt-1 max-w-xl rounded-2xl border border-amber-300/35 bg-white/10 px-4 py-3 backdrop-blur-xs">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-300/20 text-amber-300">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  <div className="space-y-0.5 text-xs sm:text-sm leading-relaxed text-white/95">
+                    <p className="font-bold text-amber-300">
+                      {election.status === 'draft'
+                        ? 'Le grand rendez-vous démocratique de l’ESTM se prépare !'
+                        : election.status === 'open' && !election.has_voted
+                          ? 'Ton campus, ton avenir, ta voix !'
+                          : election.status === 'open' && election.has_voted
+                            ? 'Ta voix est dans l’urne — merci pour ton engagement !'
+                            : isProclaimed
+                              ? 'Le verdict de l’ESTM est officiel !'
+                              : 'Les urnes ont parlé — le suspense est à son comble !'}
+                    </p>
+                    <p className="text-xs text-white/85">
+                      {election.status === 'draft'
+                        ? 'Découvre les candidat(e)s, compare leurs programmes et prépare ton choix : l’ouverture des votes arrive très bientôt.'
+                        : election.status === 'open' && !election.has_voted
+                          ? 'Chaque bulletin façonne la vie étudiante de demain. Parcours les programmes et fais entendre ta voix en toute confidentialité.'
+                          : election.status === 'open' && election.has_voted
+                            ? 'Ton vote secret a bien été scellé. Reste connecté(e) pour vivre ensemble la proclamation des résultats.'
+                            : isProclaimed
+                              ? 'Découvre le palmarès complet et saluons ensemble l’élan collectif de toute la communauté ESTM.'
+                              : 'Le vote est clôturé et les bulletins sont en sécurité. La proclamation officielle des résultats arrive très vite !'}
+                    </p>
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {isSupervisor && (
