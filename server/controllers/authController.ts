@@ -50,10 +50,8 @@ import {
   setAppCookie,
 } from '../middleware/authMiddleware.ts';
 import {
-  EmailNotConfiguredError,
   isEmailConfigured,
   sendPasswordResetCodeEmail,
-  sendRegistrationCodeEmail,
 } from '../models/emailModel.ts';
 import {
   buildMicrosoftAuthorizeUrl,
@@ -72,7 +70,7 @@ const ALLOWED_EMAIL_MSG = 'Veuillez saisir une adresse e-mail valide (sans alias
 const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const GENERIC_LOGIN_ERR = 'Identifiants invalides. Vérifie tes informations et réessaie.';
 const GENERIC_REGISTER_REJECT_MSG =
-  'Impossible de valider ton inscription avec ces informations. Vérifie ton adresse e-mail, ton identifiant Kairos et ta classe ou contacte l’administration.';
+  'Inscription refusée : vérifie ton adresse e-mail, ton identifiant Kairos et ta promotion de destination, ou contacte l’administration.';
 
 export async function health(_req: Request, res: Response): Promise<void> {
   res.json({ ok: true, ts: nowSec() });
@@ -617,103 +615,12 @@ function validateRegisterInput(db: Awaited<ReturnType<typeof getDb>>, body: Reco
   };
 }
 
-function hashVerificationCode(db: Awaited<ReturnType<typeof getDb>>, email: string, code: string): string {
-  return crypto.createHmac('sha256', sessionSecret(db)).update(`reg:${email}:${code}`).digest('hex');
-}
-
 function timingSafeHexEqual(a: string, b: string): boolean {
   if (!a || !b || a.length !== b.length) return false;
   const bufA = Buffer.from(a, 'hex');
   const bufB = Buffer.from(b, 'hex');
   if (bufA.length === 0 || bufA.length !== bufB.length) return false;
   return crypto.timingSafeEqual(bufA, bufB);
-}
-
-export async function sendRegisterCode(req: Request, res: Response): Promise<void> {
-  const ip = clientIp(req);
-  if (!checkRateLimit(`register-code:${ip}`, 8, 15 * 60 * 1000)) {
-    res.status(429).json({ error: 'Trop de tentatives. Réessaie dans quelques minutes.' });
-    return;
-  }
-
-  const db = await getDb();
-  db.email_verifications ||= [];
-  const validated = validateRegisterInput(db, req.body as Record<string, unknown> | undefined);
-  if (!validated.ok) {
-    res.status(validated.status).json({ error: validated.error });
-    return;
-  }
-
-  if (!isEmailConfigured()) {
-    secLog(db, ip, 'register_email_unconfigured', validated.email);
-    await saveDb(db);
-    res.status(503).json({
-      error:
-        "L'envoi de codes par e-mail (SMTP) n'est pas configuré sur le serveur. Utilise la création avec validation administrative.",
-    });
-    return;
-  }
-
-  const now = nowSec();
-  const canon = canonicalEmail(validated.email);
-  db.email_verifications = db.email_verifications.filter((v) => v.expires_at >= now && v.attempts < 5);
-  const existing = db.email_verifications.find((v) => canonicalEmail(v.email) === canon);
-
-  if (existing) {
-    if (now - existing.last_sent_at < 60) {
-      const waitSec = 60 - (now - existing.last_sent_at);
-      res.status(429).json({
-        error: `Un code vient déjà d'être envoyé. Patiente ${waitSec} s avant d'en demander un autre.`,
-      });
-      return;
-    }
-    if (now - existing.created_at < 1800 && existing.send_count >= 5) {
-      res.status(429).json({
-        error: "Trop de codes demandés pour cette adresse. Réessaie dans une trentaine de minutes.",
-      });
-      return;
-    }
-  }
-
-  const code = String(crypto.randomInt(100000, 1000000));
-  const codeHash = hashVerificationCode(db, canon, code);
-
-  try {
-    await sendRegistrationCodeEmail(validated.email, code, validated.name);
-  } catch (ex) {
-    if (ex instanceof EmailNotConfiguredError) {
-      res.status(503).json({ error: ex.message });
-      return;
-    }
-    console.error('[SMTP] Erreur envoi code vérification inscription:', (ex as Error).message);
-    secLog(db, ip, 'register_code_send_fail', validated.email);
-    await saveDb(db);
-    res.status(502).json({
-      error: "Impossible d'envoyer l'e-mail de vérification pour le moment. Vérifie ton adresse ou réessaie plus tard.",
-    });
-    return;
-  }
-
-  const nextSendCount = existing && now - existing.created_at < 1800 ? existing.send_count + 1 : 1;
-  const createdAt = existing && now - existing.created_at < 1800 ? existing.created_at : now;
-
-  db.email_verifications = db.email_verifications.filter((v) => canonicalEmail(v.email) !== canon);
-  db.email_verifications.push({
-    email: canon,
-    code_hash: codeHash,
-    attempts: 0,
-    send_count: nextSendCount,
-    created_at: createdAt,
-    last_sent_at: now,
-    expires_at: now + 900,
-  });
-
-  secLog(db, ip, 'register_code_sent', validated.email);
-  await saveDb(db);
-  res.json({
-    ok: true,
-    message: `Un code de vérification à 6 chiffres a été envoyé à ${validated.email}.`,
-  });
 }
 
 export async function register(req: Request, res: Response): Promise<void> {
@@ -723,7 +630,6 @@ export async function register(req: Request, res: Response): Promise<void> {
     return;
   }
   const db = await getDb();
-  db.email_verifications ||= [];
   const validated = validateRegisterInput(db, req.body as Record<string, unknown> | undefined);
   if (!validated.ok) {
     res.status(validated.status).json({ error: validated.error });
@@ -733,9 +639,7 @@ export async function register(req: Request, res: Response): Promise<void> {
   const now = nowSec();
   const canon = canonicalEmail(validated.email);
   const microsoftToken = typeof req.body?.microsoft_token === 'string' ? req.body.microsoft_token.trim() : '';
-  const smtpActive = isEmailConfigured();
   let verifiedViaMicrosoft = false;
-  let verifiedViaEmailCode = false;
 
   if (microsoftToken) {
     const msVerified = verifyMicrosoftVerifiedEmailToken(db, microsoftToken);
@@ -746,38 +650,6 @@ export async function register(req: Request, res: Response): Promise<void> {
       return;
     }
     verifiedViaMicrosoft = true;
-    db.email_verifications = db.email_verifications.filter((v) => canonicalEmail(v.email) !== canon);
-  } else if (smtpActive) {
-    const verificationCode = String(req.body?.verification_code || '').trim();
-    if (!/^\d{6}$/.test(verificationCode)) {
-      res.status(400).json({ error: 'Saisis le code de vérification à 6 chiffres reçu par e-mail.' });
-      return;
-    }
-
-    db.email_verifications = db.email_verifications.filter((v) => v.expires_at >= now && v.attempts < 5);
-    const pending = db.email_verifications.find((v) => canonicalEmail(v.email) === canon);
-    if (!pending) {
-      res.status(400).json({ error: 'Code de vérification expiré ou introuvable. Demande un nouveau code.' });
-      return;
-    }
-
-    const expectedHash = hashVerificationCode(db, canon, verificationCode);
-    if (!timingSafeHexEqual(expectedHash, pending.code_hash)) {
-      pending.attempts += 1;
-      if (pending.attempts >= 5) {
-        db.email_verifications = db.email_verifications.filter((v) => canonicalEmail(v.email) !== canon);
-        secLog(db, ip, 'register_code_locked', validated.email);
-        await saveDb(db);
-        res.status(400).json({ error: 'Trop de codes incorrects. Demande un nouveau code de vérification.' });
-        return;
-      }
-      await saveDb(db);
-      res.status(400).json({ error: 'Code de vérification incorrect.' });
-      return;
-    }
-
-    verifiedViaEmailCode = true;
-    db.email_verifications = db.email_verifications.filter((v) => canonicalEmail(v.email) !== canon);
   }
 
   const pwHash = hashPassword(validated.password);
@@ -820,7 +692,7 @@ export async function register(req: Request, res: Response): Promise<void> {
       db,
       ip,
       'register_staff',
-      `${validated.name} (${DESKS[validated.desk]})${verifiedViaMicrosoft ? ' via Microsoft' : verifiedViaEmailCode ? ' via code e-mail' : ''}`,
+      `${validated.name} (${DESKS[validated.desk]})${verifiedViaMicrosoft ? ' via Microsoft' : ''}`,
       uid
     );
     await saveDb(db, { strict: true });
@@ -834,9 +706,8 @@ export async function register(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  // Without SMTP proof of inbox ownership (or when manual approval is forced), hold students in pending approval
-  const manualApprovalRequired =
-    db.settings.require_manual_approval === '1' || (!verifiedViaMicrosoft && !verifiedViaEmailCode);
+  // Student email + Kairos ID were already verified against the target promotion roster
+  const manualApprovalRequired = db.settings.require_manual_approval === '1';
 
   const stu: DbUser = {
     id: uid,
@@ -879,7 +750,7 @@ export async function register(req: Request, res: Response): Promise<void> {
     db,
     ip,
     'register_student',
-    `${validated.name} (${validated.promoName}${validated.klass ? ` Cl. ${validated.klass}` : ''} · ${validated.kairosId})${manualApprovalRequired ? ' [en attente validation]' : verifiedViaEmailCode ? ' [code e-mail]' : verifiedViaMicrosoft ? ' [Microsoft]' : ''}`,
+    `${validated.name} (${validated.promoName}${validated.klass ? ` Cl. ${validated.klass}` : ''} · ${validated.kairosId})${manualApprovalRequired ? ' [en attente validation]' : verifiedViaMicrosoft ? ' [Microsoft]' : ' [liste promotion]'}`,
     uid
   );
   await saveDb(db, { strict: true });

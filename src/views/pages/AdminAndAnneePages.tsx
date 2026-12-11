@@ -1769,12 +1769,12 @@ export function AdminPage({
           }}
           className="estm-card p-5 space-y-4 max-w-2xl"
         >
-          <h2 className="font-display text-base font-bold">Inscriptions, Vérification e-mail (SMTP) & Assistant IA</h2>
+          <h2 className="font-display text-base font-bold">Inscriptions, E-mails (SMTP) &amp; Assistant IA</h2>
 
           <div className="space-y-2.5">
             <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
               <input type="checkbox" checked={signupOpen} onChange={(e) => setSignupOpen(e.target.checked)} className="h-4 w-4 accent-[var(--blue)]" />
-              Inscriptions ouvertes aux nouveaux étudiants & responsables
+              Inscriptions ouvertes aux nouveaux étudiants &amp; responsables
             </label>
             <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
               <input
@@ -1783,7 +1783,7 @@ export function AdminPage({
                 onChange={(e) => setRequireManualApproval(e.target.checked)}
                 className="h-4 w-4 accent-[var(--blue)]"
               />
-              Exiger une validation manuelle administrateur (même après vérification par e-mail)
+              Exiger une validation manuelle administrateur (même si l’e-mail et l’ID Kairos correspondent à la promotion)
             </label>
             <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
               <input
@@ -1798,14 +1798,13 @@ export function AdminPage({
 
           <div className="rounded-xl border border-[var(--line)] bg-[var(--paper-2)] p-3.5 text-xs text-[var(--ink-2)] space-y-1">
             <div>
-              Envoi automatique des codes par e-mail (SMTP) :{' '}
+              Envoi automatique des codes de réinitialisation par e-mail (SMTP) :{' '}
               <strong className={bootstrap.smtp_enabled ? 'text-[var(--ok)]' : 'text-[var(--s7)]'}>
-                {bootstrap.smtp_enabled ? 'Activé (codes envoyés automatiquement)' : 'Non configuré (fallback manuel admin actif)'}
+                {bootstrap.smtp_enabled ? 'Activé' : 'Non configuré (relais administrateur actif)'}
               </strong>
             </div>
             <p className="text-[11px] text-[var(--ink-3)]">
-              Variables serveur : <code>SMTP_HOST=smtp.gmail.com</code>, <code>SMTP_PORT=465</code>,{' '}
-              <code>SMTP_USER</code>, <code>SMTP_PASS</code> (Mot de passe d’application à 16 caractères).
+              À l’inscription, l’adresse e-mail et l’identifiant Kairos sont vérifiés directement dans la promotion de destination.
             </p>
           </div>
 

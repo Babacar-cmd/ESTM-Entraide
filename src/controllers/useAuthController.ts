@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ApiError, apiFetch } from '../models/apiClient';
 import type { AppBootstrap, DeskType } from '../models/types';
 
@@ -44,9 +44,6 @@ export function useAuthController({
   const [regPromo, setRegPromo] = useState('');
   const [regKlass, setRegKlass] = useState('');
   const [regDesk, setRegDesk] = useState<DeskType>('accueil');
-  const [regStep, setRegStep] = useState<'form' | 'verify'>('form');
-  const [regVerificationCode, setRegVerificationCode] = useState('');
-  const [regResendCooldown, setRegResendCooldown] = useState(0);
 
   // Forgot / Reset / Email update
   const [forgotEmail, setForgotEmail] = useState('');
@@ -56,12 +53,6 @@ export function useAuthController({
   const [newEmail, setNewEmail] = useState('');
   const [confirmEmail, setConfirmEmail] = useState('');
   const [emailPw, setEmailPw] = useState('');
-
-  useEffect(() => {
-    if (regResendCooldown <= 0) return;
-    const t = window.setTimeout(() => setRegResendCooldown((v) => Math.max(0, v - 1)), 1000);
-    return () => window.clearTimeout(t);
-  }, [regResendCooldown]);
 
   const levelOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -118,7 +109,7 @@ export function useAuthController({
   const BASIC_EMAIL_MSG = 'Veuillez saisir une adresse e-mail valide.';
   const GENERIC_LOGIN_MSG = 'Identifiants invalides. Vérifie tes informations et réessaie.';
   const GENERIC_REGISTER_MSG =
-    'Impossible de valider ton inscription avec ces informations. Vérifie ton adresse e-mail, ton identifiant Kairos et ta classe ou contacte l’administration.';
+    'Inscription refusée : vérifie ton adresse e-mail, ton identifiant Kairos et ta promotion de destination, ou contacte l’administration.';
 
   const isBasicEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
   const isValidEmail = (v: string) => {
@@ -237,51 +228,15 @@ export function useAuthController({
     return null;
   };
 
-  const requestRegisterCode = async () => {
-    setErr('');
-    setInfo('');
-    const fieldErr = validateRegisterClientFields();
-    if (fieldErr) {
-      setErr(fieldErr);
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await apiFetch<{ ok: boolean; message?: string }>('/api/auth/register/send-code', {
-        method: 'POST',
-        body: buildRegisterPayload(),
-      });
-      setRegStep('verify');
-      setRegVerificationCode('');
-      setRegResendCooldown(60);
-      setInfo(
-        res.message ||
-          `Un code à 6 chiffres vient d'être envoyé à ${regEmail.trim().toLowerCase()}. Saisis-le ci-dessous pour finaliser ton inscription.`
-      );
-      onToast('Code de vérification envoyé par e-mail.');
-    } catch (ex) {
-      setErr((ex as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRegisterRequestCode = async (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr('');
     setInfo('');
-
     const fieldErr = validateRegisterClientFields();
     if (fieldErr) {
       setErr(fieldErr);
       return;
     }
-
-    if (bootstrap.smtp_enabled) {
-      await requestRegisterCode();
-      return;
-    }
-
     setBusy(true);
     try {
       const res = await apiFetch<{ ok: boolean; bootstrap?: AppBootstrap }>('/api/auth/register', {
@@ -291,53 +246,10 @@ export function useAuthController({
       onToast(
         regKind === 'staff'
           ? 'Demande enregistrée. En attente de validation par l’administrateur.'
-          : 'Compte créé ! En attente de validation par l’administration.'
+          : res.bootstrap?.user?.pending_approval === 1
+            ? 'Compte créé ! En attente de validation par l’administration.'
+            : 'Compte créé avec succès !'
       );
-      await onSuccess(res.bootstrap);
-    } catch (ex) {
-      setErr((ex as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRegisterResend = async () => {
-    if (busy || regResendCooldown > 0) return;
-    await requestRegisterCode();
-  };
-
-  const handleRegisterBackToEdit = () => {
-    setErr('');
-    setInfo('');
-    setRegVerificationCode('');
-    setRegStep('form');
-  };
-
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErr('');
-    const fieldErr = validateRegisterClientFields();
-    if (fieldErr) {
-      setErr(fieldErr);
-      return;
-    }
-    const cleanCode = regVerificationCode.trim();
-    if (!/^\d{6}$/.test(cleanCode)) {
-      setErr('Saisis le code de vérification à 6 chiffres reçu par e-mail.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await apiFetch<{ ok: boolean; bootstrap?: AppBootstrap }>('/api/auth/register', {
-        method: 'POST',
-        body: {
-          ...buildRegisterPayload(),
-          verification_code: cleanCode,
-        },
-      });
-      setRegStep('form');
-      setRegVerificationCode('');
-      onToast('Compte créé avec succès.');
       await onSuccess(res.bootstrap);
     } catch (ex) {
       setErr((ex as Error).message);
@@ -471,11 +383,6 @@ export function useAuthController({
     setRegKlass,
     regDesk,
     setRegDesk,
-    regStep,
-    setRegStep,
-    regVerificationCode,
-    setRegVerificationCode,
-    regResendCooldown,
     forgotEmail,
     setForgotEmail,
     resetCode,
@@ -493,9 +400,6 @@ export function useAuthController({
     selectedPromo,
     handleInstall,
     handleLogin,
-    handleRegisterRequestCode,
-    handleRegisterResend,
-    handleRegisterBackToEdit,
     handleRegister,
     handleForgot,
     handleReset,

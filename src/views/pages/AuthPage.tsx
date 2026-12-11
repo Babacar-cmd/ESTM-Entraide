@@ -1,7 +1,9 @@
-import { ArrowLeft, Eye, EyeOff, KeyRound, Mail, Moon, ShieldCheck, Sun, UserPlus } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, Mail, Moon, PlayCircle, ShieldCheck, Sun, UserPlus } from 'lucide-react';
+import { useState } from 'react';
 import { useAuthController } from '../../controllers/useAuthController';
 import { DESK_LABELS } from '../../models/apiClient';
 import type { AppBootstrap, DeskType } from '../../models/types';
+import { AuthTutorialModal } from '../components/AuthTutorialModal';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 
 export function AuthPage({
@@ -18,11 +20,20 @@ export function AuthPage({
   onToast: (msg: string, type?: 'ok' | 'err') => void;
 }) {
   const auth = useAuthController({ bootstrap, onSuccess, onToast });
+  const [tutorialOpen, setTutorialOpen] = useState(false);
 
   return (
     <div className="min-h-[100dvh] flex flex-col justify-between px-3.5 py-4 sm:px-6 sm:py-5 md:px-8">
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-end gap-3">
-        <div className="flex items-center gap-2">
+      <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-end gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setTutorialOpen(true)}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--line-2)] bg-[var(--paper)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--blue)] hover:text-[var(--blue)] transition-colors cursor-pointer"
+          >
+            <PlayCircle className="h-4 w-4 text-[var(--blue)] shrink-0" />
+            <span>Guide vidéo</span>
+          </button>
           <PWAInstallButton compact />
           <button
             type="button"
@@ -335,306 +346,221 @@ export function AuthPage({
                 </div>
               </form>
             ) : auth.mode === 'register' ? (
-              auth.regStep === 'form' ? (
-                <form onSubmit={auth.handleRegisterRequestCode} noValidate className="space-y-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h2 className="font-display text-xl font-bold text-[var(--ink)]">Créer mon compte</h2>
-                      <p className="text-xs text-[var(--ink-3)]">Rejoins ta promotion ou un pôle administratif</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        auth.setErr('');
-                        auth.setInfo('');
-                        auth.setRegStep('form');
-                        auth.setMode('login');
-                      }}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--blue)] whitespace-nowrap cursor-pointer"
-                    >
-                      <ArrowLeft className="h-3.5 w-3.5" /> Connexion
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-[var(--paper-2)] p-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        auth.setErr('');
-                        auth.setRegKind('student');
-                      }}
-                      className={`rounded-lg py-2 text-xs font-bold cursor-pointer transition-colors ${
-                        auth.regKind === 'student' ? 'bg-[var(--paper)] text-[var(--blue)] shadow-xs' : 'text-[var(--ink-2)]'
-                      }`}
-                    >
-                      Étudiant(e)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        auth.setErr('');
-                        auth.setRegKind('staff');
-                      }}
-                      className={`rounded-lg py-2 text-xs font-bold cursor-pointer transition-colors ${
-                        auth.regKind === 'staff' ? 'bg-[var(--paper)] text-[var(--blue)] shadow-xs' : 'text-[var(--ink-2)]'
-                      }`}
-                    >
-                      Responsable (Pôle)
-                    </button>
-                  </div>
-
-                  {auth.info && (
-                    <div className="rounded-xl bg-[var(--ok-soft)] p-3 text-xs font-semibold text-[var(--ok)]">{auth.info}</div>
-                  )}
-
-                  {auth.err && (
-                    <div className="rounded-xl bg-[var(--bad-soft)] p-3 text-xs font-semibold text-[var(--bad)]">{auth.err}</div>
-                  )}
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-bold">Prénom & Nom</label>
-                      <input
-                        className="estm-input"
-                        required
-                        value={auth.regName}
-                        onChange={(e) => auth.setRegName(e.target.value)}
-                        placeholder="Ex. Awa Diop"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-bold">Adresse e-mail</label>
-                      <input
-                        className="estm-input"
-                        type="email"
-                        required
-                        value={auth.regEmail}
-                        onChange={(e) => auth.setRegEmail(e.target.value)}
-                        placeholder="prenom.nom@exemple.com"
-                      />
-                    </div>
-                  </div>
-
-                  {auth.regKind === 'student' ? (
-                    (() => {
-                      const promoClasses = auth.selectedPromo?.classes || [];
-                      return (
-                        <div className="space-y-2.5">
-                          <div>
-                            <label className="mb-1 block text-xs font-bold">
-                              Identifiant Kairos <span className="text-[var(--bad)]">*</span>
-                            </label>
-                            <input
-                              className="estm-input font-mono"
-                              required
-                              value={auth.regKairosId}
-                              onChange={(e) => auth.setRegKairosId(e.target.value)}
-                              placeholder="Ex. 202401234"
-                            />
-                          </div>
-                          <div className={`grid gap-3 ${promoClasses.length > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-                            <div>
-                              <label className="mb-1 block text-xs font-bold">Niveau</label>
-                              <select
-                                className="estm-input"
-                                value={auth.regLevel}
-                                onChange={(e) => {
-                                  auth.setRegLevel(e.target.value);
-                                  auth.setRegFiliere('');
-                                  auth.setRegPromo('');
-                                  auth.setRegKlass('');
-                                }}
-                              >
-                                {auth.levelOptions.map(([lvl, label]) => (
-                                  <option key={lvl} value={lvl}>
-                                    {label}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                            <div>
-                              <label className="mb-1 block text-xs font-bold">Promotion / Filière</label>
-                              <select
-                                className="estm-input"
-                                value={auth.selectedPromo?.code || ''}
-                                onChange={(e) => {
-                                  auth.setRegPromo(e.target.value);
-                                  auth.setRegKlass('');
-                                }}
-                              >
-                                {auth.matchingPromos.map((p) => (
-                                  <option key={p.code} value={p.code}>
-                                    {p.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                            {promoClasses.length > 1 && (
-                              <div>
-                                <label className="mb-1 block text-xs font-bold">Classe</label>
-                                <select
-                                  className="estm-input"
-                                  value={promoClasses.includes(auth.regKlass) ? auth.regKlass : promoClasses[0]}
-                                  onChange={(e) => auth.setRegKlass(e.target.value)}
-                                >
-                                  {promoClasses.map((cl) => (
-                                    <option key={cl} value={cl}>
-                                      Classe {cl}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                            )}
-                          </div>
-                          <div className="rounded-xl bg-[var(--paper-2)] px-3 py-2 text-[11px] font-medium text-[var(--ink-2)]">
-                            {promoClasses.length > 1
-                              ? 'Renseigne l’identifiant Kairos, l’adresse e-mail et la classe enregistrés par l’administration.'
-                              : 'Renseigne l’identifiant Kairos et l’adresse e-mail enregistrés par l’administration.'}
-                          </div>
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    <div>
-                      <label className="mb-1 block text-xs font-bold">Pôle administratif</label>
-                      <select
-                        className="estm-input"
-                        value={auth.regDesk}
-                        onChange={(e) => auth.setRegDesk(e.target.value as DeskType)}
-                      >
-                        {Object.entries(DESK_LABELS).map(([k, v]) => (
-                          <option key={k} value={k}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                      <p className="mt-1 text-[11px] text-[var(--ink-3)]">
-                        Les responsables (Accueil & orientation, Communication) attendent ensuite la validation de l’administrateur.
-                      </p>
-                    </div>
-                  )}
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-bold">Mot de passe (8 car. min, lettre + chiffre)</label>
-                      <input
-                        className="estm-input"
-                        type="password"
-                        required
-                        value={auth.regPw}
-                        onChange={(e) => auth.setRegPw(e.target.value)}
-                        placeholder="••••••••"
-                      />
-                    </div>
-                    {bootstrap.signup_code_required && (
-                      <div>
-                        <label className="mb-1 block text-xs font-bold">Code d’inscription</label>
-                        <input
-                          className="estm-input"
-                          required
-                          value={auth.regSignupCode}
-                          onChange={(e) => auth.setRegSignupCode(e.target.value)}
-                          placeholder="Code donné par l'école"
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  {bootstrap.smtp_enabled ? (
-                    <p className="text-[11px] text-[var(--ink-3)]">
-                      Un code de vérification à 6 chiffres sera envoyé automatiquement à ton adresse e-mail.
-                    </p>
-                  ) : (
-                    <p className="text-[11px] text-[var(--ink-3)]">
-                      Le système vérifie tes informations auprès de ta classe, puis ton compte sera activé après validation de l’administrateur.
-                    </p>
-                  )}
-
-                  <button type="submit" disabled={auth.busy} className="estm-btn-primary w-full py-2.5 text-sm cursor-pointer">
-                    {auth.busy
-                      ? bootstrap.smtp_enabled
-                        ? 'Envoi du code...'
-                        : 'Vérification...'
-                      : "S'inscrire"}
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={auth.handleRegister} noValidate className="space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h2 className="flex items-center gap-2 font-display text-xl font-bold text-[var(--ink)]">
-                        <Mail className="h-5 w-5 text-[var(--blue)]" /> Vérifier ton e-mail
-                      </h2>
-                      <p className="text-xs text-[var(--ink-3)]">Étape 2 sur 2 · Finalisation de l’inscription</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={auth.handleRegisterBackToEdit}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--blue)] cursor-pointer"
-                    >
-                      <ArrowLeft className="h-3.5 w-3.5" /> Modifier
-                    </button>
-                  </div>
-
-                  {auth.info && (
-                    <div className="rounded-xl bg-[var(--ok-soft)] p-3 text-xs font-semibold text-[var(--ok)]">{auth.info}</div>
-                  )}
-
-                  {auth.err && (
-                    <div className="rounded-xl bg-[var(--bad-soft)] p-3 text-xs font-semibold text-[var(--bad)]">{auth.err}</div>
-                  )}
-
-                  <div className="rounded-xl border border-[var(--line)] bg-[var(--paper-2)] p-3 text-xs text-[var(--ink-2)]">
-                    Adresse à confirmer :{' '}
-                    <span className="font-bold text-[var(--ink)]">{auth.regEmail.trim().toLowerCase()}</span>
-                  </div>
-
+              <form onSubmit={auth.handleRegister} noValidate className="space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
                   <div>
-                    <label className="mb-1.5 block text-xs font-bold text-[var(--ink)]">
-                      Code de vérification à 6 chiffres
-                    </label>
+                    <h2 className="font-display text-xl font-bold text-[var(--ink)]">Créer mon compte</h2>
+                    <p className="text-xs text-[var(--ink-3)]">Rejoins ta promotion ou un pôle administratif</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      auth.setErr('');
+                      auth.setInfo('');
+                      auth.setMode('login');
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--blue)] whitespace-nowrap cursor-pointer"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" /> Connexion
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[var(--paper-2)] p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      auth.setErr('');
+                      auth.setRegKind('student');
+                    }}
+                    className={`rounded-lg py-2 text-xs font-bold cursor-pointer transition-colors ${
+                      auth.regKind === 'student' ? 'bg-[var(--paper)] text-[var(--blue)] shadow-xs' : 'text-[var(--ink-2)]'
+                    }`}
+                  >
+                    Étudiant(e)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      auth.setErr('');
+                      auth.setRegKind('staff');
+                    }}
+                    className={`rounded-lg py-2 text-xs font-bold cursor-pointer transition-colors ${
+                      auth.regKind === 'staff' ? 'bg-[var(--paper)] text-[var(--blue)] shadow-xs' : 'text-[var(--ink-2)]'
+                    }`}
+                  >
+                    Responsable (Pôle)
+                  </button>
+                </div>
+
+                {auth.info && (
+                  <div className="rounded-xl bg-[var(--ok-soft)] p-3 text-xs font-semibold text-[var(--ok)]">{auth.info}</div>
+                )}
+
+                {auth.err && (
+                  <div className="rounded-xl bg-[var(--bad-soft)] p-3 text-xs font-semibold text-[var(--bad)]">{auth.err}</div>
+                )}
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Prénom & Nom</label>
                     <input
-                      className="estm-input text-center font-mono text-lg sm:text-xl font-bold tracking-[0.25em] sm:tracking-[0.35em]"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
+                      className="estm-input"
                       required
-                      value={auth.regVerificationCode}
-                      onChange={(e) => auth.setRegVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder="••••••"
+                      value={auth.regName}
+                      onChange={(e) => auth.setRegName(e.target.value)}
+                      placeholder="Ex. Awa Diop"
                     />
-                    <p className="mt-1.5 text-[11px] text-[var(--ink-3)]">
-                      Vérifie aussi le dossier Courrier indésirable / Spam de ta boîte e-mail. Ce code expire dans
-                      15 minutes.
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Adresse e-mail</label>
+                    <input
+                      className="estm-input"
+                      type="email"
+                      required
+                      value={auth.regEmail}
+                      onChange={(e) => auth.setRegEmail(e.target.value)}
+                      placeholder="prenom.nom@exemple.com"
+                    />
+                  </div>
+                </div>
+
+                {auth.regKind === 'student' ? (
+                  (() => {
+                    const promoClasses = auth.selectedPromo?.classes || [];
+                    return (
+                      <div className="space-y-2.5">
+                        <div>
+                          <label className="mb-1 block text-xs font-bold">
+                            Identifiant Kairos <span className="text-[var(--bad)]">*</span>
+                          </label>
+                          <input
+                            className="estm-input font-mono"
+                            required
+                            value={auth.regKairosId}
+                            onChange={(e) => auth.setRegKairosId(e.target.value)}
+                            placeholder="Ex. 202401234"
+                          />
+                        </div>
+                        <div className={`grid gap-3 ${promoClasses.length > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                          <div>
+                            <label className="mb-1 block text-xs font-bold">Niveau</label>
+                            <select
+                              className="estm-input"
+                              value={auth.regLevel}
+                              onChange={(e) => {
+                                auth.setRegLevel(e.target.value);
+                                auth.setRegFiliere('');
+                                auth.setRegPromo('');
+                                auth.setRegKlass('');
+                              }}
+                            >
+                              {auth.levelOptions.map(([lvl, label]) => (
+                                <option key={lvl} value={lvl}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-bold">Promotion / Filière</label>
+                            <select
+                              className="estm-input"
+                              value={auth.selectedPromo?.code || ''}
+                              onChange={(e) => {
+                                auth.setRegPromo(e.target.value);
+                                auth.setRegKlass('');
+                              }}
+                            >
+                              {auth.matchingPromos.map((p) => (
+                                <option key={p.code} value={p.code}>
+                                  {p.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          {promoClasses.length > 1 && (
+                            <div>
+                              <label className="mb-1 block text-xs font-bold">Classe</label>
+                              <select
+                                className="estm-input"
+                                value={promoClasses.includes(auth.regKlass) ? auth.regKlass : promoClasses[0]}
+                                onChange={(e) => auth.setRegKlass(e.target.value)}
+                              >
+                                {promoClasses.map((cl) => (
+                                  <option key={cl} value={cl}>
+                                    Classe {cl}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+                        </div>
+                        <div className="rounded-xl bg-[var(--paper-2)] px-3 py-2 text-[11px] font-medium text-[var(--ink-2)]">
+                          {promoClasses.length > 1
+                            ? 'L’adresse e-mail, l’identifiant Kairos et la classe saisis sont comparés directement à ceux enregistrés dans ta promotion de destination.'
+                            : 'L’adresse e-mail et l’identifiant Kairos saisis sont comparés directement à ceux enregistrés dans ta promotion de destination.'}
+                        </div>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Pôle administratif</label>
+                    <select
+                      className="estm-input"
+                      value={auth.regDesk}
+                      onChange={(e) => auth.setRegDesk(e.target.value as DeskType)}
+                    >
+                      {Object.entries(DESK_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-[11px] text-[var(--ink-3)]">
+                      Les responsables (Accueil & orientation, Communication) attendent ensuite la validation de l’administrateur.
                     </p>
                   </div>
+                )}
 
-                  <button type="submit" disabled={auth.busy} className="estm-btn-primary w-full py-2.5 text-sm cursor-pointer">
-                    {auth.busy ? 'Finalisation...' : 'Finaliser mon inscription'}
-                  </button>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-                    <button
-                      type="button"
-                      disabled={auth.busy || auth.regResendCooldown > 0}
-                      onClick={auth.handleRegisterResend}
-                      className="font-semibold text-[var(--blue)] underline underline-offset-2 cursor-pointer disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed"
-                    >
-                      {auth.regResendCooldown > 0
-                        ? `Renvoyer le code (${auth.regResendCooldown} s)`
-                        : 'Renvoyer un nouveau code'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={auth.handleRegisterBackToEdit}
-                      className="font-semibold text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
-                    >
-                      Changer d’adresse e-mail
-                    </button>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Mot de passe (8 car. min, lettre + chiffre)</label>
+                    <input
+                      className="estm-input"
+                      type="password"
+                      required
+                      value={auth.regPw}
+                      onChange={(e) => auth.setRegPw(e.target.value)}
+                      placeholder="••••••••"
+                    />
                   </div>
-                </form>
-              )
+                  {bootstrap.signup_code_required && (
+                    <div>
+                      <label className="mb-1 block text-xs font-bold">Code d’inscription</label>
+                      <input
+                        className="estm-input"
+                        required
+                        value={auth.regSignupCode}
+                        onChange={(e) => auth.setRegSignupCode(e.target.value)}
+                        placeholder="Code donné par l'école"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-[var(--ink-3)]">
+                  {auth.regKind === 'student'
+                    ? bootstrap.require_manual_approval
+                      ? 'Après vérification dans ta promotion, ton compte sera activé après validation de l’administrateur.'
+                      : 'Si tes informations correspondent à la promotion choisie, ton compte est créé immédiatement.'
+                    : 'Ton compte responsable sera activé après validation de l’administrateur.'}
+                </p>
+
+                <button type="submit" disabled={auth.busy} className="estm-btn-primary w-full py-2.5 text-sm cursor-pointer">
+                  {auth.busy ? 'Vérification et création...' : "S'inscrire"}
+                </button>
+              </form>
             ) : auth.mode === 'forgot' ? (
               <form onSubmit={auth.handleForgot} noValidate className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -805,12 +731,26 @@ export function AuthPage({
               </form>
             )}
           </div>
+          {bootstrap.installed && (
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setTutorialOpen(true)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-[var(--blue)] hover:bg-[var(--blue-soft)] transition-colors cursor-pointer"
+              >
+                <PlayCircle className="h-4 w-4 shrink-0" />
+                <span>Comment s’inscrire et se connecter ? Voir le tutoriel vidéo</span>
+              </button>
+            </div>
+          )}
         </section>
       </main>
 
       <footer className="mx-auto w-full max-w-6xl px-2 pt-4 text-center text-[11px] sm:text-xs text-[var(--ink-3)]">
         ESTM Entraide · École Supérieure de Technologies et de Management — Dakar
       </footer>
+
+      <AuthTutorialModal open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
     </div>
   );
 }

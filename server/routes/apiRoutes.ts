@@ -40,7 +40,6 @@ apiRouter.get('/auth/microsoft/url', authCtrl.microsoftAuthUrl);
 apiRouter.get(['/auth/microsoft/callback', '/auth/microsoft/callback/'], authCtrl.microsoftAuthCallback);
 apiRouter.post('/auth/microsoft/complete', authCtrl.microsoftAuthComplete);
 apiRouter.post('/auth/register/microsoft-start', authCtrl.registerMicrosoftStart);
-apiRouter.post('/auth/register/send-code', authCtrl.sendRegisterCode);
 apiRouter.post('/auth/register', authCtrl.register);
 apiRouter.post('/auth/logout', authCtrl.logout);
 apiRouter.post('/auth/forgot', authCtrl.forgotPassword);
