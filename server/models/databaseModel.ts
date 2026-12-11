@@ -1290,7 +1290,7 @@ export function getClassQuotaStatus(db: DbState, promoCode: string, className: s
       .replace(/[\u200B-\u200D\uFEFF\s]+/g, '')
       .toLowerCase();
     const kairos = normalizeKairosId(item?.kairos_id);
-    if (!email || !kairos) continue;
+    if (!isValidRosterEmail(email) || kairos.length < 2) continue;
     const canon = canonicalEmail(email);
     if (seenCanon.has(canon) || seenKairos.has(kairos)) continue;
     seenCanon.add(canon);

@@ -149,29 +149,56 @@ function isValidRosterEmailClient(email: string): boolean {
   );
 }
 
-function parseBulkRosterPairs(
-  kairosText: string,
-  emailsText: string
-): {
-  kairosLines: string[];
-  emailLines: string[];
+function dedupeValidRosterEntries(
+  rawEntries: Array<{ kairos_id: string; email: string }>
+): Array<{ kairos_id: string; email: string }> {
+  const valid: Array<{ kairos_id: string; email: string }> = [];
+  const seenCanon = new Set<string>();
+  const seenKairos = new Set<string>();
+  for (const item of rawEntries) {
+    const kTok = normalizeRosterKairos(item?.kairos_id || '');
+    const eTok = normalizeRosterEmail(item?.email || '');
+    if (kTok.length < 2 || !isValidRosterEmailClient(eTok)) continue;
+    const canon = canonicalRosterEmail(eTok);
+    if (seenCanon.has(canon) || seenKairos.has(kTok)) continue;
+    seenCanon.add(canon);
+    seenKairos.add(kTok);
+    valid.push({ kairos_id: kTok, email: eTok });
+  }
+  return valid;
+}
+
+function parseSingleLineRoster(text: string): {
+  nonEmptyLines: number;
   entries: Array<{ kairos_id: string; email: string }>;
   bad: number;
   duplicates: number;
 } {
-  const kairosLines = kairosText.split(/\r?\n/).map(normalizeRosterKairos).filter(Boolean);
-  const emailLines = emailsText.split(/\r?\n/).map(normalizeRosterEmail).filter(Boolean);
+  const lines = text.split(/\r?\n/);
   const entries: Array<{ kairos_id: string; email: string }> = [];
   const seenCanon = new Set<string>();
   const seenKairos = new Set<string>();
-  const pairCount = Math.min(kairosLines.length, emailLines.length);
-  let bad = Math.abs(kairosLines.length - emailLines.length);
+  let nonEmptyLines = 0;
+  let bad = 0;
   let duplicates = 0;
 
-  for (let i = 0; i < pairCount; i += 1) {
-    const kTok = kairosLines[i];
-    const eTok = emailLines[i];
-    if (!isValidRosterEmailClient(eTok) || kTok.length < 2) {
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    nonEmptyLines += 1;
+    const parts = trimmed
+      .split(/[\s,;|]+/)
+      .map((s) => s.replace(/^[<"']+|[>"']+$/g, '').replace(/[\u200B-\u200D\uFEFF]+/g, '').trim())
+      .filter(Boolean);
+    const emailIdx = parts.findIndex((tok) => tok.includes('@'));
+    if (emailIdx === -1) {
+      bad += 1;
+      continue;
+    }
+    const eTok = normalizeRosterEmail(parts[emailIdx]);
+    const otherTokens = parts.filter((_, idx) => idx !== emailIdx && !/^\d+\.$/.test(parts[idx]));
+    const kTok = normalizeRosterKairos(otherTokens[0] || '');
+    if (!isValidRosterEmailClient(eTok) || kTok.length < 2 || otherTokens.length !== 1) {
       bad += 1;
       continue;
     }
@@ -184,7 +211,53 @@ function parseBulkRosterPairs(
     seenKairos.add(kTok);
     entries.push({ kairos_id: kTok, email: eTok });
   }
-  return { kairosLines, emailLines, entries, bad, duplicates };
+  return { nonEmptyLines, entries, bad, duplicates };
+}
+
+function parseBulkRosterPairs(
+  kairosText: string,
+  emailsText: string
+): {
+  kairosCount: number;
+  emailCount: number;
+  entries: Array<{ kairos_id: string; email: string }>;
+  bad: number;
+  duplicates: number;
+} {
+  const rawK = kairosText.split(/\r?\n/).map(normalizeRosterKairos);
+  const rawE = emailsText.split(/\r?\n/).map(normalizeRosterEmail);
+  while (rawK.length > 0 && !rawK[rawK.length - 1]) rawK.pop();
+  while (rawE.length > 0 && !rawE[rawE.length - 1]) rawE.pop();
+
+  const maxRows = Math.max(rawK.length, rawE.length);
+  const entries: Array<{ kairos_id: string; email: string }> = [];
+  const seenCanon = new Set<string>();
+  const seenKairos = new Set<string>();
+  let kairosCount = 0;
+  let emailCount = 0;
+  let bad = 0;
+  let duplicates = 0;
+
+  for (let i = 0; i < maxRows; i += 1) {
+    const kTok = rawK[i] || '';
+    const eTok = rawE[i] || '';
+    if (!kTok && !eTok) continue;
+    if (kTok) kairosCount += 1;
+    if (eTok) emailCount += 1;
+    if (!kTok || !eTok || !isValidRosterEmailClient(eTok) || kTok.length < 2) {
+      bad += 1;
+      continue;
+    }
+    const canon = canonicalRosterEmail(eTok);
+    if (seenCanon.has(canon) || seenKairos.has(kTok)) {
+      duplicates += 1;
+      continue;
+    }
+    seenCanon.add(canon);
+    seenKairos.add(kTok);
+    entries.push({ kairos_id: kTok, email: eTok });
+  }
+  return { kairosCount, emailCount, entries, bad, duplicates };
 }
 
 export function AdminPage({
@@ -237,6 +310,8 @@ export function AdminPage({
   const [quickKairos, setQuickKairos] = useState('');
   const [quickEmail, setQuickEmail] = useState('');
   const [showBulkPaste, setShowBulkPaste] = useState(false);
+  const [bulkMode, setBulkMode] = useState<'single' | 'columns'>('single');
+  const [bulkSingleText, setBulkSingleText] = useState('');
   const [bulkKairosText, setBulkKairosText] = useState('');
   const [bulkEmailsText, setBulkEmailsText] = useState('');
   const [rosterBusy, setRosterBusy] = useState(false);
@@ -383,8 +458,11 @@ export function AdminPage({
 
   const loadClassDraft = (cls: ClassRosterInfo | undefined) => {
     setEditingRosterClass(cls?.name || 'A');
-    const entries = (cls?.entries || []).map((e) => ({ kairos_id: e.kairos_id, email: e.email }));
+    const entries = dedupeValidRosterEntries(
+      (cls?.entries || []).map((e) => ({ kairos_id: e.kairos_id, email: e.email }))
+    );
     setRosterEntries(entries);
+    setBulkSingleText(entries.map((e) => `${e.kairos_id} ${e.email}`).join('\n'));
     setBulkKairosText(entries.map((e) => e.kairos_id).join('\n'));
     setBulkEmailsText(entries.map((e) => e.email).join('\n'));
     setQuickKairos('');
@@ -1172,8 +1250,15 @@ export function AdminPage({
         <div className="space-y-5">
           {editingRoster &&
             (() => {
-              const bulkParsed = showBulkPaste ? parseBulkRosterPairs(bulkKairosText, bulkEmailsText) : null;
-              const baseEntries = bulkParsed ? bulkParsed.entries : rosterEntries;
+              const singleParsed = showBulkPaste && bulkMode === 'single' ? parseSingleLineRoster(bulkSingleText) : null;
+              const columnsParsed =
+                showBulkPaste && bulkMode === 'columns'
+                  ? parseBulkRosterPairs(bulkKairosText, bulkEmailsText)
+                  : null;
+              const bulkParsed = singleParsed || columnsParsed;
+              const baseEntries = dedupeValidRosterEntries(
+                bulkParsed ? bulkParsed.entries : rosterEntries
+              );
               const pendingK = normalizeRosterKairos(quickKairos);
               const pendingEm = normalizeRosterEmail(quickEmail);
               const pendingCanon = canonicalRosterEmail(pendingEm);
@@ -1207,6 +1292,7 @@ export function AdminPage({
                       setQuickKairos('');
                       setQuickEmail('');
                     }
+                    entriesToSave = dedupeValidRosterEntries(entriesToSave);
                     setRosterEntries(entriesToSave);
                     if (showBulkPaste) {
                       setShowBulkPaste(false);
@@ -1304,7 +1390,7 @@ export function AdminPage({
                         value={autoClassEffectif}
                       />
                       <p className="mt-1 text-[11px] text-[var(--ink-3)]">
-                        Rempli automatiquement : 1 identifiant Kairos + 1 e-mail identifie 1 seul étudiant.
+                        Calculé automatiquement : 1 identifiant Kairos + 1 e-mail sur une même ligne = 1 étudiant valide.
                       </p>
                     </div>
 
@@ -1317,6 +1403,7 @@ export function AdminPage({
                           type="button"
                           onClick={() => {
                             if (!showBulkPaste) {
+                              setBulkSingleText(rosterEntries.map((e) => `${e.kairos_id} ${e.email}`).join('\n'));
                               setBulkKairosText(rosterEntries.map((e) => e.kairos_id).join('\n'));
                               setBulkEmailsText(rosterEntries.map((e) => e.email).join('\n'));
                             }
@@ -1356,10 +1443,9 @@ export function AdminPage({
                             }
                             const nextEntries = [...baseEntries, { kairos_id: pendingK, email: pendingEm }];
                             setRosterEntries(nextEntries);
-                            if (showBulkPaste) {
-                              setBulkKairosText(nextEntries.map((e) => e.kairos_id).join('\n'));
-                              setBulkEmailsText(nextEntries.map((e) => e.email).join('\n'));
-                            }
+                            setBulkSingleText(nextEntries.map((e) => `${e.kairos_id} ${e.email}`).join('\n'));
+                            setBulkKairosText(nextEntries.map((e) => e.kairos_id).join('\n'));
+                            setBulkEmailsText(nextEntries.map((e) => e.email).join('\n'));
                             setQuickKairos('');
                             setQuickEmail('');
                           }}
@@ -1369,133 +1455,198 @@ export function AdminPage({
                         </button>
                       </div>
 
-                      {showBulkPaste && bulkParsed && (() => {
-                        const countMismatch =
-                          (bulkParsed.kairosLines.length > 0 || bulkParsed.emailLines.length > 0) &&
-                          bulkParsed.kairosLines.length !== bulkParsed.emailLines.length;
-                        return (
-                          <div className="rounded-xl border border-[var(--line)] bg-[var(--paper-2)] p-3 space-y-2.5">
-                            <p className="text-[11px] text-[var(--ink-2)]">
-                              Colle chaque colonne séparément (1 par ligne, dans le même ordre) : l&apos;identifiant Kairos à gauche et l&apos;adresse e-mail correspondante à droite.
-                            </p>
-                            <div className="grid gap-3 sm:grid-cols-2">
-                              <div className="space-y-1">
-                                <div className="flex items-center justify-between text-[11px] font-bold text-[var(--ink-2)]">
-                                  <label>Identifiants Kairos</label>
-                                  <span className="font-mono">{bulkParsed.kairosLines.length} ligne(s)</span>
-                                </div>
-                                <textarea
-                                  className="estm-input min-h-[140px] font-mono text-xs"
-                                  value={bulkKairosText}
-                                  onChange={(e) => setBulkKairosText(e.target.value)}
-                                  placeholder={'202400101\n202400102\n202400103'}
-                                />
-                              </div>
-                              <div className="space-y-1">
-                                <div className="flex items-center justify-between text-[11px] font-bold text-[var(--ink-2)]">
-                                  <label>Adresses e-mail</label>
-                                  <span className="font-mono">{bulkParsed.emailLines.length} ligne(s)</span>
-                                </div>
-                                <textarea
-                                  className="estm-input min-h-[140px] font-mono text-xs"
-                                  value={bulkEmailsText}
-                                  onChange={(e) => setBulkEmailsText(e.target.value)}
-                                  placeholder={'awa.diop@gmail.com\nmoussa.ndiaye@estm.edu.sn\nfatou.fall@outlook.com'}
-                                />
-                              </div>
-                            </div>
-                            {countMismatch && (
-                              <p className="text-[11px] font-semibold text-[var(--s7)]">
-                                Attention : {bulkParsed.kairosLines.length} identifiant(s) Kairos pour {bulkParsed.emailLines.length} adresse(s) e-mail — vérifie que chaque ligne correspond bien au même étudiant.
-                              </p>
-                            )}
-                            <div className="flex flex-wrap items-center gap-2">
+                      {showBulkPaste && bulkParsed && (
+                        <div className="rounded-xl border border-[var(--line)] bg-[var(--paper-2)] p-3 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setRosterEntries(bulkParsed.entries);
-                                  setShowBulkPaste(false);
-                                  onToast(
-                                    `${bulkParsed.entries.length} étudiant(s) importé(s) dans le tableau${bulkParsed.bad > 0 ? ` (${bulkParsed.bad} ligne(s) invalide(s) ignorée(s))` : ''}${bulkParsed.duplicates > 0 ? ` (${bulkParsed.duplicates} doublon(s) ignoré(s))` : ''}. Pense à enregistrer.`,
-                                    bulkParsed.entries.length > 0 ? 'ok' : 'err'
-                                  );
+                                  setBulkSingleText(baseEntries.map((e) => `${e.kairos_id} ${e.email}`).join('\n'));
+                                  setBulkMode('single');
                                 }}
-                                className="rounded-lg bg-[var(--blue)] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                                  bulkMode === 'single'
+                                    ? 'bg-[var(--blue)] text-white'
+                                    : 'bg-[var(--paper)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+                                }`}
                               >
-                                Appliquer au tableau
+                                1 ligne = Kairos + E-mail
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setBulkKairosText(baseEntries.map((e) => e.kairos_id).join('\n'));
+                                  setBulkEmailsText(baseEntries.map((e) => e.email).join('\n'));
+                                  setBulkMode('columns');
+                                }}
+                                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                                  bulkMode === 'columns'
+                                    ? 'bg-[var(--blue)] text-white'
+                                    : 'bg-[var(--paper)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+                                }`}
+                              >
+                                2 colonnes séparées
                               </button>
                             </div>
+                            <span className="font-mono text-[11px] font-bold text-[var(--blue)]">
+                              {bulkParsed.entries.length} étudiant(s) valides (Kairos + e-mail)
+                            </span>
                           </div>
-                        );
-                      })()}
+
+                          {bulkMode === 'single' ? (
+                            <div className="space-y-1.5">
+                              <p className="text-[11px] text-[var(--ink-2)]">
+                                Saisis ou colle une ligne par étudiant contenant son <strong>identifiant Kairos</strong> et son <strong>adresse e-mail</strong> (séparés par espace, tabulation, virgule ou point-virgule). Une ligne incomplète n’est pas comptée.
+                              </p>
+                              <textarea
+                                className="estm-input min-h-[150px] font-mono text-xs"
+                                value={bulkSingleText}
+                                onChange={(e) => setBulkSingleText(e.target.value)}
+                                placeholder={'3505778  antaba805@gmail.com\n3505377  chiekhsam81@gmail.com'}
+                              />
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <p className="text-[11px] text-[var(--ink-2)]">
+                                Colle chaque colonne séparément : la ligne N des identifiants Kairos est associée à la ligne N des adresses e-mail pour former un étudiant.
+                              </p>
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between text-[11px] font-bold text-[var(--ink-2)]">
+                                    <label>Identifiants Kairos</label>
+                                    <span className="font-mono">{columnsParsed?.kairosCount ?? 0} saisi(s)</span>
+                                  </div>
+                                  <textarea
+                                    className="estm-input min-h-[140px] font-mono text-xs"
+                                    value={bulkKairosText}
+                                    onChange={(e) => setBulkKairosText(e.target.value)}
+                                    placeholder={'202400101\n202400102\n202400103'}
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between text-[11px] font-bold text-[var(--ink-2)]">
+                                    <label>Adresses e-mail</label>
+                                    <span className="font-mono">{columnsParsed?.emailCount ?? 0} saisi(s)</span>
+                                  </div>
+                                  <textarea
+                                    className="estm-input min-h-[140px] font-mono text-xs"
+                                    value={bulkEmailsText}
+                                    onChange={(e) => setBulkEmailsText(e.target.value)}
+                                    placeholder={'awa.diop@gmail.com\nmoussa.ndiaye@estm.edu.sn\nfatou.fall@outlook.com'}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {(bulkParsed.bad > 0 || bulkParsed.duplicates > 0) && (
+                            <p className="text-[11px] font-semibold text-[var(--s7)]">
+                              {bulkParsed.bad > 0
+                                ? `${bulkParsed.bad} ligne(s) ignorée(s) (identifiant Kairos ou e-mail manquant/invalide). `
+                                : ''}
+                              {bulkParsed.duplicates > 0
+                                ? `${bulkParsed.duplicates} doublon(s) ignoré(s) (un même Kairos ou e-mail ne peut pas compter deux fois).`
+                                : ''}
+                            </p>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRosterEntries(bulkParsed.entries);
+                                setBulkSingleText(
+                                  bulkParsed.entries.map((e) => `${e.kairos_id} ${e.email}`).join('\n')
+                                );
+                                setBulkKairosText(bulkParsed.entries.map((e) => e.kairos_id).join('\n'));
+                                setBulkEmailsText(bulkParsed.entries.map((e) => e.email).join('\n'));
+                                setShowBulkPaste(false);
+                                onToast(
+                                  `${bulkParsed.entries.length} étudiant(s) validé(s) (Kairos + e-mail)${bulkParsed.bad > 0 ? ` · ${bulkParsed.bad} ligne(s) incomplète(s) ignorée(s)` : ''}${bulkParsed.duplicates > 0 ? ` · ${bulkParsed.duplicates} doublon(s) ignoré(s)` : ''}. Pense à enregistrer.`,
+                                  bulkParsed.entries.length > 0 ? 'ok' : 'err'
+                                );
+                              }}
+                              className="rounded-lg bg-[var(--blue)] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                            >
+                              Appliquer au tableau
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
                   {rosterEntries.length > 0 && (
                     <div className="space-y-1.5 border-t border-[var(--line)] pt-3">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[var(--ink-2)]">
-                        <span>Étudiants enregistrés pour cette classe ({rosterEntries.length})</span>
+                        <span>
+                          Étudiants enregistrés pour cette classe ({dedupeValidRosterEntries(rosterEntries).length})
+                        </span>
+                        <span className="text-[11px] font-normal text-[var(--ink-3)]">
+                          1 ligne = 1 identifiant Kairos + 1 adresse e-mail = 1 étudiant
+                        </span>
                       </div>
-                  <div className="max-h-56 overflow-y-auto grid gap-1.5 sm:grid-cols-2">
-                    {rosterEntries.map((entry, idx) => {
-                      const savedInfo = activeClassRoster?.entries.find(
-                        (e) => e.kairos_id === entry.kairos_id && e.email === entry.email
-                      );
-                      return (
-                        <div
-                          key={`${entry.kairos_id}-${entry.email}`}
-                          className="estm-card-soft flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[10px] font-bold text-[var(--ink-3)] w-5">{idx + 1}.</span>
-                            <span className="shrink-0 rounded bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--blue)]">
-                              {entry.kairos_id}
-                            </span>
-                            <span className="font-mono truncate">{entry.email}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {savedInfo?.registered ? (
-                              savedInfo.pending ? (
-                                <span className="rounded bg-[var(--gold-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--s7)]">
-                                  En attente
-                                </span>
-                              ) : (
-                                <span className="rounded bg-[var(--ok-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--ok)]">
-                                  Inscrit
-                                </span>
-                              )
-                            ) : (
-                              <span className="rounded bg-[var(--paper-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-3)]">
-                                Libre
-                              </span>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setRosterEntries((prev) => prev.filter((_, i) => i !== idx))
-                              }
-                              className="text-[var(--bad)] hover:opacity-80 cursor-pointer p-0.5"
-                              title="Retirer cet étudiant"
+                      <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
+                        {rosterEntries.map((entry, idx) => {
+                          const savedInfo = activeClassRoster?.entries.find(
+                            (e) => e.kairos_id === entry.kairos_id && e.email === entry.email
+                          );
+                          return (
+                            <div
+                              key={`${entry.kairos_id}-${entry.email}`}
+                              className="estm-card-soft flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-[10px] font-bold text-[var(--ink-3)] w-6 shrink-0">{idx + 1}.</span>
+                                <span className="shrink-0 rounded bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--blue)]">
+                                  {entry.kairos_id}
+                                </span>
+                                <span className="font-mono truncate">{entry.email}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {savedInfo?.registered ? (
+                                  savedInfo.pending ? (
+                                    <span className="rounded bg-[var(--gold-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--s7)]">
+                                      En attente
+                                    </span>
+                                  ) : (
+                                    <span className="rounded bg-[var(--ok-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--ok)]">
+                                      Inscrit
+                                    </span>
+                                  )
+                                ) : (
+                                  <span className="rounded bg-[var(--paper-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-3)]">
+                                    Libre
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setRosterEntries((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  className="text-[var(--bad)] hover:opacity-80 cursor-pointer p-0.5"
+                                  title="Retirer cet étudiant"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <button type="submit" disabled={rosterBusy} className="estm-btn-primary px-5 py-2 text-xs cursor-pointer">
-                  {rosterBusy ? 'Enregistrement...' : 'Enregistrer l’effectif et la liste'}
-                </button>
-                <span className="text-xs text-[var(--ink-3)]">
-                  {autoClassEffectif} étudiant(s) (effectif auto) · Tous domaines e-mail acceptés
-                </span>
-              </div>
-            </form>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button type="submit" disabled={rosterBusy} className="estm-btn-primary px-5 py-2 text-xs cursor-pointer">
+                      {rosterBusy ? 'Enregistrement...' : 'Enregistrer l’effectif et la liste'}
+                    </button>
+                    <span className="text-xs text-[var(--ink-3)]">
+                      {autoClassEffectif} étudiant(s) valide(s) (Kairos + e-mail) · Tous domaines e-mail acceptés
+                    </span>
+                  </div>
+                </form>
               );
             })()}
 

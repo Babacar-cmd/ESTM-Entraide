@@ -496,8 +496,10 @@ export async function manageAdminPromos(req: Request, res: Response): Promise<vo
           .split(/[\s,;|]+/)
           .map((s) => s.replace(/^[<"']+|[>"']+$/g, '').replace(/[\u200B-\u200D\uFEFF]+/g, '').trim())
           .filter(Boolean);
-        const emailTok = parts.find((tok) => tok.includes('@')) || '';
-        const kairosTok = parts.find((tok) => tok !== emailTok) || '';
+        const emailIdx = parts.findIndex((tok) => tok.includes('@'));
+        const emailTok = emailIdx >= 0 ? parts[emailIdx] : '';
+        const otherToks = parts.filter((_, idx) => idx !== emailIdx && !/^\d+\.$/.test(parts[idx]));
+        const kairosTok = otherToks.length === 1 ? otherToks[0] : '';
         rawEntries.push({
           email: emailTok.toLowerCase(),
           kairos_id: normalizeKairosId(kairosTok),
