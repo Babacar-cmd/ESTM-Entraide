@@ -1,4 +1,4 @@
-import { ArrowLeft, Eye, EyeOff, KeyRound, Mail, Moon, ShieldCheck, Sun, UserPlus } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Mail, Moon, ShieldCheck, Sun, UserPlus } from 'lucide-react';
 import { useAuthController } from '../../controllers/useAuthController';
 import { DESK_LABELS } from '../../models/apiClient';
 import type { AppBootstrap, DeskType } from '../../models/types';
@@ -220,15 +220,46 @@ export function AuthPage({
                 </form>
               </div>
             ) : auth.mode === 'login' ? (
-              <form onSubmit={auth.handleLogin} noValidate className="space-y-4">
+              <form ref={auth.loginTopRef} onSubmit={auth.handleLogin} noValidate className="space-y-4">
                 <div>
                   <h2 className="font-display text-2xl font-bold text-[var(--ink)]">Connexion</h2>
                   <p className="text-xs text-[var(--ink-3)]">Accède à ton espace ESTM Entraide</p>
                 </div>
 
-                {auth.info && (
+                {auth.postSignupGuide ? (
+                  <div className="rounded-2xl border border-[var(--ok)]/35 bg-[var(--ok-soft)] p-3.5 text-xs space-y-2">
+                    <div className="flex items-start gap-2 font-bold text-sm text-[var(--ok)]">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                      <span>
+                        {auth.postSignupGuide.pendingApproval
+                          ? 'Compte créé avec succès — en attente de validation'
+                          : 'Compte créé avec succès ! Connecte-toi maintenant'}
+                      </span>
+                    </div>
+                    {auth.postSignupGuide.pendingApproval ? (
+                      <p className="leading-relaxed font-medium text-[var(--ink)]">
+                        Ton inscription avec <span className="font-mono font-semibold">{auth.postSignupGuide.email}</span> est enregistrée. Dès validation par l’administration, connecte-toi ici avec ton adresse e-mail, ton identifiant Kairos et le mot de passe que tu viens de définir.
+                      </p>
+                    ) : (
+                      <div className="space-y-1 font-medium text-[var(--ink)]">
+                        <p>Pour accéder à ton espace, complète ta connexion :</p>
+                        <ol className="list-decimal list-inside space-y-0.5 text-[11.5px]">
+                          <li>
+                            Vérifie ton adresse e-mail (<span className="font-mono font-semibold">{auth.postSignupGuide.email}</span>).
+                          </li>
+                          <li>
+                            Saisis ton <strong>identifiant Kairos</strong> ci-dessous.
+                          </li>
+                          <li>
+                            Saisis le <strong>mot de passe</strong> que tu viens de créer puis clique sur <strong>Se connecter</strong>.
+                          </li>
+                        </ol>
+                      </div>
+                    )}
+                  </div>
+                ) : auth.info ? (
                   <div className="rounded-xl bg-[var(--ok-soft)] p-3 text-xs font-semibold text-[var(--ok)]">{auth.info}</div>
-                )}
+                ) : null}
 
                 {auth.err && (
                   <div className="rounded-xl bg-[var(--bad-soft)] p-3 text-xs font-semibold text-[var(--bad)]">{auth.err}</div>
@@ -254,6 +285,7 @@ export function AuthPage({
                     Identifiant Kairos <span className="text-[11px] font-normal text-[var(--ink-3)]">(requis pour les étudiants)</span>
                   </label>
                   <input
+                    ref={auth.loginKairosRef}
                     className="estm-input font-mono"
                     type="text"
                     value={auth.loginKairosId}
@@ -302,6 +334,7 @@ export function AuthPage({
                     onClick={() => {
                       auth.setErr('');
                       auth.setInfo('');
+                      auth.setPostSignupGuide(null);
                       auth.setMode('forgot');
                     }}
                     className="font-semibold text-[var(--blue)] hover:underline underline-offset-2 cursor-pointer"
@@ -324,6 +357,7 @@ export function AuthPage({
                       onClick={() => {
                         auth.setErr('');
                         auth.setInfo('');
+                        auth.setPostSignupGuide(null);
                         auth.setMode('register');
                       }}
                       className="inline-flex min-h-[44px] w-full min-[380px]:w-auto items-center justify-center gap-1.5 rounded-xl border border-[var(--line-2)] px-5 py-2.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper-2)] transition-colors cursor-pointer"
@@ -346,6 +380,7 @@ export function AuthPage({
                     onClick={() => {
                       auth.setErr('');
                       auth.setInfo('');
+                      auth.setPostSignupGuide(null);
                       auth.setMode('login');
                     }}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--blue)] whitespace-nowrap cursor-pointer"

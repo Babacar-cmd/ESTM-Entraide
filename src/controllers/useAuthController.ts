@@ -17,8 +17,11 @@ export function useAuthController({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
+  const [postSignupGuide, setPostSignupGuide] = useState<{ pendingApproval: boolean; email: string } | null>(null);
   const [showPw, setShowPw] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
+  const loginTopRef = useRef<HTMLFormElement>(null);
+  const loginKairosRef = useRef<HTMLInputElement>(null);
 
   // Install state (clean DB setup)
   const [instName, setInstName] = useState('');
@@ -158,6 +161,7 @@ export function useAuthController({
     e.preventDefault();
     setErr('');
     setInfo('');
+    setPostSignupGuide(null);
     if (!isBasicEmail(email) || !password) {
       setErr(GENERIC_LOGIN_MSG);
       return;
@@ -260,6 +264,7 @@ export function useAuthController({
       });
       if (res.redirect_to_login || regKind === 'student') {
         const createdEmail = res.email || regEmail.trim().toLowerCase();
+        const isPending = res.pending_approval === 1;
         setEmail(createdEmail);
         setLoginKairosId('');
         setPassword('');
@@ -269,20 +274,26 @@ export function useAuthController({
         setRegPw('');
         setRegSignupCode('');
         setErr('');
-        setMode('login');
-        const successMsg =
-          res.pending_approval === 1
-            ? 'Inscription valide ! Ton compte sera accessible après validation par l’administration.'
-            : 'Inscription valide ! Connecte-toi maintenant avec ton adresse e-mail, ton identifiant Kairos et ton mot de passe.';
+        setPostSignupGuide({ pendingApproval: isPending, email: createdEmail });
+        const successMsg = isPending
+          ? 'Compte créé avec succès ! Il sera accessible après validation par l’administration.'
+          : 'Compte créé avec succès ! Connecte-toi maintenant avec ton adresse e-mail, ton identifiant Kairos et ton mot de passe.';
         setInfo(successMsg);
+        setMode('login');
         onToast(
-          res.pending_approval === 1
-            ? 'Inscription valide ! En attente de validation.'
-            : 'Inscription valide ! Connecte-toi maintenant.'
+          isPending
+            ? 'Compte créé ! En attente de validation.'
+            : 'Compte créé avec succès ! Connecte-toi maintenant.'
         );
         if (res.bootstrap) {
-          await onSuccess(res.bootstrap);
+          await onSuccess({ ...res.bootstrap, user: null });
         }
+        requestAnimationFrame(() => {
+          loginTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          if (!isPending) {
+            loginKairosRef.current?.focus();
+          }
+        });
         return;
       }
       onToast('Demande enregistrée. En attente de validation par l’administrateur.');
@@ -378,9 +389,13 @@ export function useAuthController({
     setErr,
     info,
     setInfo,
+    postSignupGuide,
+    setPostSignupGuide,
     showPw,
     setShowPw,
     stageRef,
+    loginTopRef,
+    loginKairosRef,
     handleStageMove,
     handleStageLeave,
     instName,
