@@ -117,6 +117,7 @@ export function RoomsPage({
                 style={{ backgroundColor: active ? '#fff' : color }}
               />
               {s.name}
+              {s.semester ? <span className={active ? 'opacity-80' : 'text-[var(--ink-3)]'}>({s.semester})</span> : null}
             </button>
           );
         })}
@@ -301,7 +302,7 @@ export function ResourcesPage({
                 <option value="">Général</option>
                 {bootstrap.subjects.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name}
+                    {s.name}{s.semester ? ` (${s.semester})` : ''}
                   </option>
                 ))}
               </select>
@@ -356,7 +357,7 @@ export function ResourcesPage({
               subjectId === String(s.id) ? 'bg-[var(--blue)] text-white' : 'estm-card text-[var(--ink-2)]'
             }`}
           >
-            {s.name}
+            {s.name}{s.semester ? ` (${s.semester})` : ''}
           </button>
         ))}
       </div>

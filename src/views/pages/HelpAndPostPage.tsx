@@ -166,7 +166,7 @@ export function HelpPage({
                 <option value="">Toutes / Général</option>
                 {bootstrap.subjects.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name}
+                    {s.name}{s.semester ? ` (${s.semester})` : ''}
                   </option>
                 ))}
               </select>
@@ -234,7 +234,7 @@ export function HelpPage({
           <option value="">Toutes les matières</option>
           {bootstrap.subjects.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.name}
+              {s.name}{s.semester ? ` (${s.semester})` : ''}
             </option>
           ))}
         </select>

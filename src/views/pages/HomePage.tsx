@@ -7,6 +7,7 @@ import {
   Inbox,
   MessageSquare,
   Newspaper,
+  SlidersHorizontal,
   Sparkles,
   UserPlus,
   Users,
@@ -335,6 +336,17 @@ export function HomePage({
               <Vote className="h-4 w-4 shrink-0 text-[#f6c244]" />
               <span>Vote</span>
             </button>
+            {((bootstrap.user?.role === 'manager' && bootstrap.user.level === bootstrap.space) ||
+              (bootstrap.user?.role === 'admin' && bootstrap.space !== 'ADM')) && (
+              <button
+                type="button"
+                onClick={() => onNavigate('promo')}
+                className="col-span-2 sm:col-span-1 inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl border border-[#f6c244]/60 bg-[#f6c244]/15 px-4 py-2.5 text-sm font-bold text-[#ffe599] backdrop-blur-xs transition-colors hover:bg-[#f6c244]/25 cursor-pointer whitespace-nowrap"
+              >
+                <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#f6c244]" />
+                <span>Gérer ma promotion</span>
+              </button>
+            )}
           </div>
         </div>
 

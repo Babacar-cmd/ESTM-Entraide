@@ -152,6 +152,9 @@ apiRouter.delete('/assistant', servicesCtrl.clearAssistant);
 apiRouter.get('/sondage', servicesCtrl.getSondage);
 apiRouter.post('/sondage', servicesCtrl.submitSondage);
 
+// Promotion (délégué / responsable de promotion)
+apiRouter.post('/promo/subjects', adminCtrl.managePromoSubjects);
+
 // Administration & Année académique
 apiRouter.get('/admin/overview', adminCtrl.getAdminOverview);
 apiRouter.post('/admin/users/:id', adminCtrl.manageAdminUser);

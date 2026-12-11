@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Award,
   Bell,
+  BookOpen,
   Bot,
   Building2,
   Calendar,
@@ -54,6 +55,7 @@ import { GroupsPage } from './pages/GroupsPage';
 import { GuichetPage, SuggestionsPage } from './pages/GuichetAndSuggestionsPages';
 import { HelpPage } from './pages/HelpAndPostPage';
 import { HomePage } from './pages/HomePage';
+import { ManagePromoPage } from './pages/ManagePromoPage';
 import { MembersPage, NotificationsPage, ProfilePage } from './pages/MembersNotifsProfilePages';
 import { ResourcesPage, RoomsPage } from './pages/RoomsAndResourcesPage';
 import { VotePage } from './pages/VotePage';
@@ -92,6 +94,8 @@ function NavIcon({ iconKey }: { iconKey: NavIconKey }) {
       return <Lightbulb className="h-4 w-4" />;
     case 'sondage':
       return <ClipboardList className="h-4 w-4" />;
+    case 'promo':
+      return <BookOpen className="h-4 w-4" />;
     case 'admin':
       return <Settings className="h-4 w-4" />;
     case 'annee':
@@ -284,6 +288,14 @@ export function AppLayout({
             onSetTheme={onSetTheme}
             onRefreshBootstrap={onRefreshBootstrap}
             onLogout={onLogout}
+            onToast={onToast}
+          />
+        );
+      case 'promo':
+        return (
+          <ManagePromoPage
+            bootstrap={bootstrap}
+            onRefreshBootstrap={onRefreshBootstrap}
             onToast={onToast}
           />
         );

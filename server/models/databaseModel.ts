@@ -88,7 +88,15 @@ export interface DbState {
     max_students?: number;
     roster?: ClassRosterEntry[];
   }>;
-  subjects: Array<{ id: number; name: string; description: string; hue: number; sort: number; level: string }>;
+  subjects: Array<{
+    id: number;
+    name: string;
+    description: string;
+    hue: number;
+    sort: number;
+    level: string;
+    semester?: string;
+  }>;
   user_subjects: Array<{ user_id: number; subject_id: number; kind: 'need' | 'help' }>;
   posts: Array<{
     id: number;
@@ -255,6 +263,15 @@ export const DESKS: Record<DeskType, string> = {
 };
 
 export const ADM = 'ADM';
+
+export function normalizeSubjectSemester(raw: unknown): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const m = /^(?:sem(?:estre)?\s*)?(10|[1-9])$/i.exec(s) || /^S(10|[1-9])$/i.exec(s);
+  if (m) return `S${m[1]}`;
+  if (/^(annuel|tous|all)$/i.test(s)) return '';
+  return s.slice(0, 24);
+}
 
 export function defaultSubjectsFor(level: string): Array<[string, string, number]> {
   switch (level) {
@@ -1122,6 +1139,11 @@ export function normalizeRestoredDbState(candidate: Partial<DbState>): DbState {
       roster: cleanRoster,
     };
   });
+
+  merged.subjects = (merged.subjects || []).map((s) => ({
+    ...s,
+    semester: normalizeSubjectSemester(s?.semester),
+  }));
 
   // Ensure sequential counters are strictly above max existing numeric IDs
   const seqTables: Array<[string, Array<{ id?: number }>]> = [

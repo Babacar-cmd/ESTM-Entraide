@@ -13,6 +13,7 @@ import {
   LEVELS,
   nextId,
   normalizeKairosId,
+  normalizeSubjectSemester,
   replaceDbCache,
   resolveDefaultPromoLogo,
   sanitizeSelfUser,
@@ -28,6 +29,7 @@ import {
   validateJsonBackupCandidate,
 } from '../models/sqliteImportModel.ts';
 import {
+  auditLog,
   notifyUser,
   nowSec,
   promoName,
@@ -580,27 +582,167 @@ export async function manageAdminSubjects(req: Request, res: Response): Promise<
   if (action === 'create') {
     const name = String(req.body?.name || '').trim().slice(0, 80);
     const description = String(req.body?.description || '').trim().slice(0, 240);
+    const semester = normalizeSubjectSemester(req.body?.semester);
     const hue = Math.max(0, Math.min(7, Number(req.body?.hue || 0)));
-    if (!name) {
-      res.status(400).json({ error: 'Nom requis.' });
+    if (name.length < 2) {
+      res.status(400).json({ error: 'Nom requis (2 caractères min.).' });
+      return;
+    }
+    if (db.subjects.some((x) => x.level === space && x.name.trim().toLowerCase() === name.toLowerCase())) {
+      res.status(400).json({ error: 'Cette matière existe déjà dans cet espace.' });
       return;
     }
     const sort = db.subjects.reduce((m, s) => Math.max(m, s.sort), 0) + 1;
-    db.subjects.push({ id: nextId(db, 'subjects'), name, description, hue, sort, level: space });
+    db.subjects.push({ id: nextId(db, 'subjects'), name, description, hue, sort, level: space, semester });
   } else if (action === 'update') {
     const id = Number(req.body?.id);
     const s = db.subjects.find((x) => x.id === id);
-    if (s) {
-      if (req.body?.name) s.name = String(req.body.name).trim().slice(0, 80);
-      if (typeof req.body?.description === 'string') s.description = req.body.description.trim().slice(0, 240);
-      if (req.body?.hue !== undefined) s.hue = Math.max(0, Math.min(7, Number(req.body.hue)));
+    if (!s) {
+      res.status(404).json({ error: 'Matière introuvable.' });
+      return;
     }
+    if (req.body?.name !== undefined) {
+      const nextName = String(req.body.name).trim().slice(0, 80);
+      if (nextName.length < 2) {
+        res.status(400).json({ error: 'Nom requis (2 caractères min.).' });
+        return;
+      }
+      if (db.subjects.some((x) => x.id !== id && x.level === s.level && x.name.trim().toLowerCase() === nextName.toLowerCase())) {
+        res.status(400).json({ error: 'Une autre matière porte déjà ce nom.' });
+        return;
+      }
+      s.name = nextName;
+    }
+    if (typeof req.body?.description === 'string') s.description = req.body.description.trim().slice(0, 240);
+    if (req.body?.semester !== undefined) s.semester = normalizeSubjectSemester(req.body.semester);
+    if (req.body?.hue !== undefined) s.hue = Math.max(0, Math.min(7, Number(req.body.hue)));
   } else if (action === 'delete') {
     const id = Number(req.body?.id);
     db.subjects = db.subjects.filter((s) => s.id !== id);
+    db.user_subjects = db.user_subjects.filter((us) => us.subject_id !== id);
+    for (const p of db.posts) {
+      if (p.subject_id === id) p.subject_id = null;
+    }
+    for (const g of db.workgroups) {
+      if (g.subject_id === id) g.subject_id = null;
+    }
+  } else {
+    res.status(400).json({ error: 'Action invalide.' });
+    return;
   }
-  await saveDb(db);
+  await saveDb(db, { strict: true });
   res.json({ ok: true });
+}
+
+export async function managePromoSubjects(req: Request, res: Response): Promise<void> {
+  const ctx = await requireAuth(req, res);
+  if (!ctx) return;
+  const { db, user, space } = ctx;
+  const isManager = user.role === 'manager' && user.status === 'active';
+  const isAdmin = user.role === 'admin';
+  if (!isManager && !isAdmin) {
+    res.status(403).json({ error: 'Réservé au délégué de promotion ou à l’administrateur.' });
+    return;
+  }
+
+  const targetPromo = isManager ? user.level : space !== 'ADM' ? space : String(req.body?.promo || '').trim();
+  if (!targetPromo || !db.promotions.some((p) => p.code === targetPromo)) {
+    res.status(400).json({ error: 'Promotion introuvable.' });
+    return;
+  }
+  if (isManager && req.body?.promo && String(req.body.promo).trim() !== user.level) {
+    res.status(403).json({ error: 'Tu peux gérer uniquement les matières de ta propre promotion.' });
+    return;
+  }
+
+  const action = String(req.body?.action || 'create');
+  if (action === 'create') {
+    const name = String(req.body?.name || '').trim().slice(0, 80);
+    const description = String(req.body?.description || '').trim().slice(0, 240);
+    const semester = normalizeSubjectSemester(req.body?.semester);
+    const hue = Math.max(0, Math.min(7, Number(req.body?.hue ?? 0)));
+    if (name.length < 2) {
+      res.status(400).json({ error: 'Indique le nom de la matière (2 caractères min.).' });
+      return;
+    }
+    if (db.subjects.some((s) => s.level === targetPromo && s.name.trim().toLowerCase() === name.toLowerCase())) {
+      res.status(400).json({ error: 'Cette matière existe déjà dans cette promotion.' });
+      return;
+    }
+    const sort = db.subjects.reduce((m, s) => Math.max(m, s.sort), 0) + 1;
+    const subject = {
+      id: nextId(db, 'subjects'),
+      name,
+      description,
+      hue: Number.isFinite(hue) ? Math.trunc(hue) : 0,
+      sort,
+      level: targetPromo,
+      semester,
+    };
+    db.subjects.push(subject);
+    auditLog(db, user, 'promo_subject_add', `${name}${semester ? ` (${semester})` : ''}`, targetPromo);
+    await saveDb(db, { strict: true });
+    res.json({ ok: true, subject });
+    return;
+  }
+
+  if (action === 'update') {
+    const id = Number(req.body?.id);
+    const s = db.subjects.find((x) => x.id === id);
+    if (!s || s.level !== targetPromo) {
+      res.status(404).json({ error: 'Matière introuvable dans cette promotion.' });
+      return;
+    }
+    if (req.body?.name !== undefined) {
+      const nextName = String(req.body.name).trim().slice(0, 80);
+      if (nextName.length < 2) {
+        res.status(400).json({ error: 'Indique le nom de la matière (2 caractères min.).' });
+        return;
+      }
+      if (db.subjects.some((x) => x.id !== id && x.level === targetPromo && x.name.trim().toLowerCase() === nextName.toLowerCase())) {
+        res.status(400).json({ error: 'Une autre matière de la promotion porte déjà ce nom.' });
+        return;
+      }
+      s.name = nextName;
+    }
+    if (typeof req.body?.description === 'string') {
+      s.description = req.body.description.trim().slice(0, 240);
+    }
+    if (req.body?.semester !== undefined) {
+      s.semester = normalizeSubjectSemester(req.body.semester);
+    }
+    if (req.body?.hue !== undefined) {
+      const hue = Math.max(0, Math.min(7, Number(req.body.hue)));
+      if (Number.isFinite(hue)) s.hue = Math.trunc(hue);
+    }
+    auditLog(db, user, 'promo_subject_edit', `${s.name}${s.semester ? ` (${s.semester})` : ''}`, targetPromo);
+    await saveDb(db, { strict: true });
+    res.json({ ok: true, subject: s });
+    return;
+  }
+
+  if (action === 'delete') {
+    const id = Number(req.body?.id);
+    const s = db.subjects.find((x) => x.id === id);
+    if (!s || s.level !== targetPromo) {
+      res.status(404).json({ error: 'Matière introuvable dans cette promotion.' });
+      return;
+    }
+    db.subjects = db.subjects.filter((x) => x.id !== id);
+    db.user_subjects = db.user_subjects.filter((us) => us.subject_id !== id);
+    for (const p of db.posts) {
+      if (p.subject_id === id) p.subject_id = null;
+    }
+    for (const g of db.workgroups) {
+      if (g.subject_id === id) g.subject_id = null;
+    }
+    auditLog(db, user, 'promo_subject_remove', `${s.name}${s.semester ? ` (${s.semester})` : ''}`, targetPromo);
+    await saveDb(db, { strict: true });
+    res.json({ ok: true });
+    return;
+  }
+
+  res.status(400).json({ error: 'Action invalide.' });
 }
 
 export async function manageAdminFilieres(req: Request, res: Response): Promise<void> {

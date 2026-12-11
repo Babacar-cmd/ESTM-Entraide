@@ -21,7 +21,16 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { apiFetch, DESK_LABELS, frDateTime, imageFileToUploadPayload, ROLE_LABELS } from '../../models/apiClient';
+import {
+  apiFetch,
+  DESK_LABELS,
+  formatSemesterLabel,
+  frDateTime,
+  getDefaultSemesterForLevel,
+  getOrderedSemestersForLevel,
+  imageFileToUploadPayload,
+  ROLE_LABELS,
+} from '../../models/apiClient';
 import { buildRestoreRequestPayload } from '../../models/clientSqliteParser';
 import type { AppBootstrap, User } from '../../models/types';
 
@@ -324,6 +333,7 @@ export function AdminPage({
   const [sName, setSName] = useState('');
   const [sDesc, setSDesc] = useState('');
   const [sHue, setSHue] = useState('0');
+  const [sSemester, setSSemester] = useState('S1');
   const [fCode, setFCode] = useState('');
   const [fName, setFName] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
@@ -360,6 +370,8 @@ export function AdminPage({
   useEffect(() => {
     load(true);
     setAnnouncement(bootstrap.announcement);
+    const activePromo = bootstrap.promotions.find((p) => p.code === bootstrap.space);
+    setSSemester(getDefaultSemesterForLevel(activePromo?.level));
   }, [bootstrap.space]);
 
   useEffect(() => {
@@ -1853,68 +1865,139 @@ export function AdminPage({
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="estm-card p-5 space-y-4">
             <h2 className="font-display text-base font-bold">Matières de l’espace ({bootstrap.space})</h2>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setCreatingSubj(true);
-                try {
-                  await apiFetch('/api/admin/subjects', {
-                    method: 'POST',
-                    body: { action: 'create', name: sName, description: sDesc, hue: Number(sHue) },
-                  });
-                  setSName('');
-                  setSDesc('');
-                  await onRefreshBootstrap();
-                } catch (ex) {
-                  onToast((ex as Error).message, 'err');
-                } finally {
-                  setCreatingSubj(false);
-                }
-              }}
-              className="space-y-2.5"
-            >
-              <div className="flex flex-col min-[420px]:flex-row gap-2">
-                <input className="estm-input min-w-0 flex-1" required value={sName} onChange={(e) => setSName(e.target.value)} placeholder="Nom de la matière" />
-                <select className="estm-input w-full min-[420px]:!w-28 shrink-0" value={sHue} onChange={(e) => setSHue(e.target.value)}>
-                  {[0, 1, 2, 3, 4, 5, 6, 7].map((h) => (
-                    <option key={h} value={h}>
-                      Couleur {h + 1}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex flex-col min-[420px]:flex-row gap-2">
-                <input className="estm-input min-w-0 flex-1" value={sDesc} onChange={(e) => setSDesc(e.target.value)} placeholder="Description courte" />
-                <button type="submit" disabled={creatingSubj} className="estm-btn-primary shrink-0 px-4 py-2 text-xs cursor-pointer">
-                  {creatingSubj ? '...' : 'Ajouter'}
-                </button>
-              </div>
-            </form>
-
-            <div className="space-y-1.5">
-              {bootstrap.subjects.map((s) => (
-                <div key={s.id} className="estm-card-soft flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                  <div className="min-w-0 break-words">
-                    <strong>{s.name}</strong>
-                    {s.description && <span className="ml-2 text-[var(--ink-3)]">{s.description}</span>}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
+            {(() => {
+              const activePromo = bootstrap.promotions.find((p) => p.code === bootstrap.space);
+              const semOpts = getOrderedSemestersForLevel(activePromo?.level);
+              return (
+                <>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setCreatingSubj(true);
                       try {
-                        await apiFetch('/api/admin/subjects', { method: 'POST', body: { action: 'delete', id: s.id } });
+                        await apiFetch('/api/admin/subjects', {
+                          method: 'POST',
+                          body: {
+                            action: 'create',
+                            name: sName,
+                            description: sDesc,
+                            semester: sSemester,
+                            hue: Number(sHue),
+                          },
+                        });
+                        setSName('');
+                        setSDesc('');
+                        setSSemester(getDefaultSemesterForLevel(activePromo?.level));
+                        onToast('Matière ajoutée.');
                         await onRefreshBootstrap();
                       } catch (ex) {
                         onToast((ex as Error).message, 'err');
+                      } finally {
+                        setCreatingSubj(false);
                       }
                     }}
-                    className="shrink-0 p-1 text-[var(--bad)] cursor-pointer"
+                    className="space-y-2.5"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
+                    <div className="grid gap-2 sm:grid-cols-12">
+                      <input
+                        className="estm-input sm:col-span-6"
+                        required
+                        value={sName}
+                        onChange={(e) => setSName(e.target.value)}
+                        placeholder="Nom de la matière"
+                      />
+                      <select
+                        className="estm-input sm:col-span-4"
+                        value={sSemester}
+                        onChange={(e) => setSSemester(e.target.value)}
+                      >
+                        {semOpts.map((opt) => (
+                          <option key={opt.value || 'none'} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        className="estm-input sm:col-span-2"
+                        value={sHue}
+                        onChange={(e) => setSHue(e.target.value)}
+                      >
+                        {[0, 1, 2, 3, 4, 5, 6, 7].map((h) => (
+                          <option key={h} value={h}>
+                            Couleur {h + 1}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex flex-col min-[420px]:flex-row gap-2">
+                      <input
+                        className="estm-input min-w-0 flex-1"
+                        value={sDesc}
+                        onChange={(e) => setSDesc(e.target.value)}
+                        placeholder="Description courte"
+                      />
+                      <button type="submit" disabled={creatingSubj} className="estm-btn-primary shrink-0 px-4 py-2 text-xs cursor-pointer">
+                        {creatingSubj ? '...' : 'Ajouter'}
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="space-y-1.5">
+                    {bootstrap.subjects.map((s) => (
+                      <div key={s.id} className="estm-card-soft flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                        <div className="min-w-0 flex-1 break-words">
+                          <strong>{s.name}</strong>
+                          <span className="ml-2 font-semibold text-[var(--blue)]">
+                            {formatSemesterLabel(s.semester)}
+                          </span>
+                          {s.description && <span className="ml-2 text-[var(--ink-3)]">{s.description}</span>}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <select
+                            aria-label={`Semestre de ${s.name}`}
+                            className="estm-input !w-auto !py-1 !px-2 !text-[11px]"
+                            value={(s.semester || '').trim()}
+                            onChange={async (e) => {
+                              try {
+                                await apiFetch('/api/admin/subjects', {
+                                  method: 'POST',
+                                  body: { action: 'update', id: s.id, semester: e.target.value },
+                                });
+                                onToast('Semestre mis à jour.');
+                                await onRefreshBootstrap();
+                              } catch (ex) {
+                                onToast((ex as Error).message, 'err');
+                              }
+                            }}
+                          >
+                            {semOpts.map((opt) => (
+                              <option key={opt.value || 'none'} value={opt.value}>
+                                {opt.value || 'Annuel'}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await apiFetch('/api/admin/subjects', { method: 'POST', body: { action: 'delete', id: s.id } });
+                                await onRefreshBootstrap();
+                              } catch (ex) {
+                                onToast((ex as Error).message, 'err');
+                              }
+                            }}
+                            className="shrink-0 p-1 text-[var(--bad)] cursor-pointer"
+                            title="Retirer cette matière"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              );
+            })()}
           </div>
 
           <div className="estm-card p-5 space-y-4">

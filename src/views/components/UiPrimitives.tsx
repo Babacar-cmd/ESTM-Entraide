@@ -67,6 +67,7 @@ export function SubjectChip({ subject }: { subject?: Subject | null }) {
       style={{ color }}
     >
       {subject.name}
+      {subject.semester ? <span className="opacity-75">· {subject.semester}</span> : null}
     </span>
   );
 }

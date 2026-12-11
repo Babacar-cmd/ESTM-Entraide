@@ -59,6 +59,7 @@ export interface Subject {
   hue: number;
   sort: number;
   level: string;
+  semester?: string;
 }
 
 export interface UploadedFile {
@@ -315,6 +316,7 @@ export type PageId =
   | 'notifications'
   | 'sondage'
   | 'profile'
+  | 'promo'
   | 'admin'
   | 'annee';
 

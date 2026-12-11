@@ -63,7 +63,10 @@ export function ConstellationMap({
             >
               <div className="flex min-w-0 items-center gap-2">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-                <span className="truncate text-xs font-semibold text-[var(--ink)]">{s.name}</span>
+                <span className="truncate text-xs font-semibold text-[var(--ink)]">
+                  {s.name}
+                  {s.semester ? <span className="ml-1 font-normal text-[var(--ink-3)]">({s.semester})</span> : null}
+                </span>
               </div>
               <span
                 className="shrink-0 rounded-md bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums"
@@ -214,7 +217,10 @@ export function ConstellationMap({
       <div className="hidden sm:flex mt-2 min-h-[24px] items-center justify-between gap-3 border-t border-[var(--line)] pt-2.5 text-xs">
         {hovered ? (
           <>
-            <span className="font-semibold text-[var(--ink)] truncate">{hovered.subject.name}</span>
+            <span className="font-semibold text-[var(--ink)] truncate">
+              {hovered.subject.name}
+              {hovered.subject.semester ? <span className="ml-1.5 text-[var(--blue)]">({hovered.subject.semester})</span> : null}
+            </span>
             <span className="font-mono text-[11px] text-[var(--blue)] tabular-nums shrink-0">
               {hovered.activity} échange{hovered.activity > 1 ? 's' : ''} · Ouvrir le salon →
             </span>

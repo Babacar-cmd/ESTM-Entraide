@@ -147,7 +147,7 @@ export function GroupsPage({
                 <option value="">Général</option>
                 {bootstrap.subjects.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name}
+                    {s.name}{s.semester ? ` (${s.semester})` : ''}
                   </option>
                 ))}
               </select>

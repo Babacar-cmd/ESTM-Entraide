@@ -578,7 +578,7 @@ export function ProfilePage({
                         on ? 'bg-[var(--ok)] text-white' : 'bg-[var(--paper-2)] text-[var(--ink-2)]'
                       }`}
                     >
-                      {s.name}
+                      {s.name}{s.semester ? ` (${s.semester})` : ''}
                     </button>
                   );
                 })}
@@ -598,7 +598,7 @@ export function ProfilePage({
                         on ? 'bg-[var(--blue)] text-white' : 'bg-[var(--paper-2)] text-[var(--ink-2)]'
                       }`}
                     >
-                      {s.name}
+                      {s.name}{s.semester ? ` (${s.semester})` : ''}
                     </button>
                   );
                 })}

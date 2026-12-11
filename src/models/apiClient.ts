@@ -224,6 +224,80 @@ export const SUBJECT_HEX = [
   '#b8840a',
 ];
 
+export const SEMESTER_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'S1', label: 'Semestre 1 (S1)' },
+  { value: 'S2', label: 'Semestre 2 (S2)' },
+  { value: 'S3', label: 'Semestre 3 (S3)' },
+  { value: 'S4', label: 'Semestre 4 (S4)' },
+  { value: 'S5', label: 'Semestre 5 (S5)' },
+  { value: 'S6', label: 'Semestre 6 (S6)' },
+  { value: 'S7', label: 'Semestre 7 (S7)' },
+  { value: 'S8', label: 'Semestre 8 (S8)' },
+  { value: 'S9', label: 'Semestre 9 (S9)' },
+  { value: 'S10', label: 'Semestre 10 (S10)' },
+  { value: '', label: 'Annuel / Non précisé' },
+];
+
+export function getDefaultSemesterForLevel(level?: string): string {
+  switch ((level || '').toUpperCase()) {
+    case 'L2':
+      return 'S3';
+    case 'L3':
+      return 'S5';
+    case 'M1':
+      return 'S1';
+    case 'M2':
+      return 'S3';
+    default:
+      return 'S1';
+  }
+}
+
+export function getOrderedSemestersForLevel(level?: string): Array<{ value: string; label: string }> {
+  let preferred: string[] = ['S1', 'S2'];
+  switch ((level || '').toUpperCase()) {
+    case 'L2':
+      preferred = ['S3', 'S4', 'S1', 'S2'];
+      break;
+    case 'L3':
+      preferred = ['S5', 'S6', 'S1', 'S2'];
+      break;
+    case 'M1':
+      preferred = ['S1', 'S2', 'S7', 'S8'];
+      break;
+    case 'M2':
+      preferred = ['S3', 'S4', 'S9', 'S10'];
+      break;
+    default:
+      preferred = ['S1', 'S2'];
+      break;
+  }
+  const byVal = new Map(SEMESTER_OPTIONS.map((o) => [o.value, o]));
+  const result: Array<{ value: string; label: string }> = [];
+  const used = new Set<string>();
+  for (const v of preferred) {
+    const item = byVal.get(v);
+    if (item && !used.has(v)) {
+      result.push(item);
+      used.add(v);
+    }
+  }
+  for (const o of SEMESTER_OPTIONS) {
+    if (!used.has(o.value)) {
+      result.push(o);
+      used.add(o.value);
+    }
+  }
+  return result;
+}
+
+export function formatSemesterLabel(semester?: string): string {
+  const s = (semester || '').trim();
+  if (!s) return 'Annuel / Non précisé';
+  const match = SEMESTER_OPTIONS.find((o) => o.value === s);
+  return match ? match.label : s;
+}
+
 export const ROLE_LABELS: Record<string, string> = {
   admin: 'Admin',
   manager: 'Délégué',

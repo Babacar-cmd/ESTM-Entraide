@@ -222,6 +222,7 @@ export async function parseSqliteBackupToDbState(buf: Buffer): Promise<DbState> 
       hue: intVal(r.hue),
       sort: intVal(r.sort),
       level: strVal(r.level, 'L3') || 'L3',
+      semester: strVal(r.semester).trim().slice(0, 24),
     }));
 
     const user_subjects = safeRows(sqlite, 'user_subjects', 'user_id, subject_id').map((r) => ({

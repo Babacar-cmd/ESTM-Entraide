@@ -17,6 +17,7 @@ export type NavIconKey =
   | 'assistant'
   | 'suggestions'
   | 'sondage'
+  | 'promo'
   | 'admin'
   | 'annee'
   | 'profile';
@@ -94,8 +95,15 @@ export function getSecondaryNavDescriptors(bootstrap: AppBootstrap): NavDescript
   const isAdmin = user?.role === 'admin';
   const isStaff = user?.role === 'staff';
   const lean = bootstrap.lean_view;
+  const canManagePromo =
+    !lean &&
+    Boolean(user) &&
+    ((user!.role === 'manager' && user!.level === bootstrap.space) || (isAdmin && bootstrap.space !== 'ADM'));
 
   return [
+    ...(canManagePromo
+      ? [{ id: 'promo' as PageId, label: 'Gérer ma promotion', iconKey: 'promo' as NavIconKey }]
+      : []),
     ...(lean
       ? [
           { id: 'agenda' as PageId, label: 'Agenda', iconKey: 'agenda' as NavIconKey },
