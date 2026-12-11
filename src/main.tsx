@@ -4,7 +4,19 @@ import App from './App.tsx';
 import './index.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  registerSW({immediate: true});
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_swUrl, registration) {
+      registration?.update().catch(() => {});
+    },
+  });
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

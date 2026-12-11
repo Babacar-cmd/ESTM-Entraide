@@ -51,6 +51,7 @@ async function startServer() {
       app.use(express.static(distDir, { index: false }));
       app.get('*', (req, res, next) => {
         if (req.path.startsWith('/api/')) return next();
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.sendFile(path.join(distDir, 'index.html'));
       });
     }
