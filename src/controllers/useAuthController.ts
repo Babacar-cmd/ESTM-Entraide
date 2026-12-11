@@ -109,7 +109,7 @@ export function useAuthController({
   const BASIC_EMAIL_MSG = 'Veuillez saisir une adresse e-mail valide.';
   const GENERIC_LOGIN_MSG = 'Identifiants invalides. Vérifie tes informations et réessaie.';
   const GENERIC_REGISTER_MSG =
-    'Inscription refusée : vérifie ton adresse e-mail, ton identifiant Kairos et ta promotion de destination, ou contacte l’administration.';
+    'Inscription refusée : les informations saisies ne sont pas valides. Vérifie tes informations ou contacte l’administration.';
 
   const isBasicEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
   const isValidEmail = (v: string) => {
@@ -209,20 +209,29 @@ export function useAuthController({
   };
 
   const validateRegisterClientFields = (): string | null => {
-    if (regName.trim().length < 2) {
-      return 'Indique ton prénom et ton nom.';
-    }
-    if (regPw.length < 8 || !/[a-zA-Z]/.test(regPw) || !/[0-9]/.test(regPw)) {
-      return 'Le mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre.';
-    }
-    if (bootstrap.signup_code_required && !regSignupCode.trim()) {
-      return "Code d'inscription requis.";
-    }
     if (regKind === 'staff') {
+      if (regName.trim().length < 2) {
+        return 'Indique ton prénom et ton nom.';
+      }
+      if (regPw.length < 8 || !/[a-zA-Z]/.test(regPw) || !/[0-9]/.test(regPw)) {
+        return 'Le mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre.';
+      }
+      if (bootstrap.signup_code_required && !regSignupCode.trim()) {
+        return "Code d'inscription requis.";
+      }
       if (!isValidEmail(regEmail)) return BASIC_EMAIL_MSG;
       return null;
     }
-    if (!isValidEmail(regEmail) || regKairosId.trim().length < 2) {
+
+    if (
+      regName.trim().length < 2 ||
+      regPw.length < 8 ||
+      !/[a-zA-Z]/.test(regPw) ||
+      !/[0-9]/.test(regPw) ||
+      (bootstrap.signup_code_required && !regSignupCode.trim()) ||
+      !isValidEmail(regEmail) ||
+      regKairosId.trim().length < 2
+    ) {
       return GENERIC_REGISTER_MSG;
     }
     return null;
@@ -239,17 +248,44 @@ export function useAuthController({
     }
     setBusy(true);
     try {
-      const res = await apiFetch<{ ok: boolean; bootstrap?: AppBootstrap }>('/api/auth/register', {
+      const res = await apiFetch<{
+        ok: boolean;
+        redirect_to_login?: boolean;
+        pending_approval?: number;
+        email?: string;
+        bootstrap?: AppBootstrap;
+      }>('/api/auth/register', {
         method: 'POST',
         body: buildRegisterPayload(),
       });
-      onToast(
-        regKind === 'staff'
-          ? 'Demande enregistrée. En attente de validation par l’administrateur.'
-          : res.bootstrap?.user?.pending_approval === 1
-            ? 'Compte créé ! En attente de validation par l’administration.'
-            : 'Compte créé avec succès !'
-      );
+      if (res.redirect_to_login || regKind === 'student') {
+        const createdEmail = res.email || regEmail.trim().toLowerCase();
+        setEmail(createdEmail);
+        setLoginKairosId('');
+        setPassword('');
+        setRegName('');
+        setRegEmail('');
+        setRegKairosId('');
+        setRegPw('');
+        setRegSignupCode('');
+        setErr('');
+        setMode('login');
+        const successMsg =
+          res.pending_approval === 1
+            ? 'Inscription valide ! Ton compte sera accessible après validation par l’administration.'
+            : 'Inscription valide ! Connecte-toi maintenant avec ton adresse e-mail, ton identifiant Kairos et ton mot de passe.';
+        setInfo(successMsg);
+        onToast(
+          res.pending_approval === 1
+            ? 'Inscription valide ! En attente de validation.'
+            : 'Inscription valide ! Connecte-toi maintenant.'
+        );
+        if (res.bootstrap) {
+          await onSuccess(res.bootstrap);
+        }
+        return;
+      }
+      onToast('Demande enregistrée. En attente de validation par l’administrateur.');
       await onSuccess(res.bootstrap);
     } catch (ex) {
       setErr((ex as Error).message);

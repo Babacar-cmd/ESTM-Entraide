@@ -70,7 +70,7 @@ const ALLOWED_EMAIL_MSG = 'Veuillez saisir une adresse e-mail valide (sans alias
 const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const GENERIC_LOGIN_ERR = 'Identifiants invalides. Vérifie tes informations et réessaie.';
 const GENERIC_REGISTER_REJECT_MSG =
-  'Inscription refusée : vérifie ton adresse e-mail, ton identifiant Kairos et ta promotion de destination, ou contacte l’administration.';
+  'Inscription refusée : les informations saisies ne sont pas valides. Vérifie tes informations ou contacte l’administration.';
 
 export async function health(_req: Request, res: Response): Promise<void> {
   res.json({ ok: true, ts: nowSec() });
@@ -528,10 +528,6 @@ function validateRegisterInput(db: Awaited<ReturnType<typeof getDb>>, body: Reco
     return { ok: false, status: 403, error: 'Les inscriptions sont actuellement fermées.' };
   }
   const reqCode = (db.settings.signup_code || '').trim();
-  if (reqCode && String(body?.signup_code || '').trim() !== reqCode) {
-    return { ok: false, status: 403, error: "Code d'inscription incorrect." };
-  }
-
   const kind = body?.kind === 'staff' ? 'staff' : 'student';
   const name = String(body?.name || '').trim().slice(0, 80);
   const email = String(body?.email || '')
@@ -540,15 +536,17 @@ function validateRegisterInput(db: Awaited<ReturnType<typeof getDb>>, body: Reco
     .slice(0, 120);
   const password = String(body?.password || '');
 
-  if (name.length < 2) {
-    return { ok: false, status: 400, error: 'Indique ton prénom et ton nom.' };
-  }
-  const pwErr = validatePassword(password);
-  if (pwErr) {
-    return { ok: false, status: 400, error: pwErr };
-  }
-
   if (kind === 'staff') {
+    if (reqCode && String(body?.signup_code || '').trim() !== reqCode) {
+      return { ok: false, status: 403, error: "Code d'inscription incorrect." };
+    }
+    if (name.length < 2) {
+      return { ok: false, status: 400, error: 'Indique ton prénom et ton nom.' };
+    }
+    const pwErr = validatePassword(password);
+    if (pwErr) {
+      return { ok: false, status: 400, error: pwErr };
+    }
     if (!isValidRosterEmail(email)) {
       return { ok: false, status: 400, error: ALLOWED_EMAIL_MSG };
     }
@@ -567,21 +565,28 @@ function validateRegisterInput(db: Awaited<ReturnType<typeof getDb>>, body: Reco
     return { ok: true, kind: 'staff', name, email, password, desk };
   }
 
+  // Student registration: validate every check strictly and return a single generic error
+  // without revealing which field or rule failed.
+  if (reqCode && String(body?.signup_code || '').trim() !== reqCode) {
+    return { ok: false, status: 403, error: GENERIC_REGISTER_REJECT_MSG };
+  }
+  if (name.length < 2 || validatePassword(password) !== null) {
+    return { ok: false, status: 403, error: GENERIC_REGISTER_REJECT_MSG };
+  }
+
   const promoCode = String(body?.promo || '');
   const promo = db.promotions.find((p) => p.code === promoCode);
   if (!promo) {
-    return { ok: false, status: 400, error: 'Choisis ta promotion.' };
+    return { ok: false, status: 403, error: GENERIC_REGISTER_REJECT_MSG };
   }
   const validClasses = formatClassesForPromo(db, promo.code);
   const rawKlass = String(body?.klass || '').trim().toUpperCase();
   const klass = validClasses.length === 1 ? validClasses[0] : rawKlass || validClasses[0] || '';
   if (validClasses.length > 1 && !validClasses.includes(klass)) {
-    return { ok: false, status: 400, error: 'Choisis ta classe.' };
+    return { ok: false, status: 403, error: GENERIC_REGISTER_REJECT_MSG };
   }
   const kairosId = normalizeKairosId(body?.kairos_id);
 
-  // Security: verify email format, Kairos ID match in this class roster, and uniqueness.
-  // Avoid leaking information unless the caller proved exact knowledge of (email, kairos_id) in the promotion/user record.
   if (!isValidRosterEmail(email) || kairosId.length < 2) {
     return { ok: false, status: 403, error: GENERIC_REGISTER_REJECT_MSG };
   }
@@ -591,36 +596,10 @@ function validateRegisterInput(db: Awaited<ReturnType<typeof getDb>>, body: Reco
   const rosterEntry = classQuota.by_email_canon.get(canon);
   const rosterMatched = Boolean(rosterEntry && normalizeKairosId(rosterEntry.kairos_id) === kairosId);
 
-  const existingByEmail = db.users.find((u) => canonicalEmail(u.email) === canon);
-  const existingByKairos = db.users.find((u) => normalizeKairosId(u.kairos_id) === kairosId);
-  const emailTaken = Boolean(existingByEmail);
-  const kairosTaken = Boolean(existingByKairos);
+  const emailTaken = db.users.some((u) => canonicalEmail(u.email) === canon);
+  const kairosTaken = db.users.some((u) => normalizeKairosId(u.kairos_id) === kairosId);
 
-  const exactExistingSameStudent = Boolean(
-    existingByEmail &&
-      existingByEmail.level === promo.code &&
-      normalizeKairosId(existingByEmail.kairos_id) === kairosId
-  );
-
-  if (rosterMatched) {
-    if (emailTaken || kairosTaken) {
-      return {
-        ok: false,
-        status: 409,
-        error: exactExistingSameStudent
-          ? 'Un compte existe déjà avec cette adresse e-mail et cet identifiant Kairos. Connecte-toi directement depuis l’écran Connexion.'
-          : 'Un compte utilise déjà cette adresse e-mail ou cet identifiant Kairos. Connecte-toi ou contacte l’administration.',
-      };
-    }
-  } else {
-    if (exactExistingSameStudent) {
-      return {
-        ok: false,
-        status: 409,
-        error:
-          'Un compte existe déjà avec cette adresse e-mail et cet identifiant Kairos dans cette promotion. Connecte-toi directement depuis l’écran Connexion.',
-      };
-    }
+  if (!rosterMatched || emailTaken || kairosTaken) {
     return { ok: false, status: 403, error: GENERIC_REGISTER_REJECT_MSG };
   }
 
@@ -778,12 +757,12 @@ export async function register(req: Request, res: Response): Promise<void> {
   );
   await saveDb(db, { strict: true });
 
-  const token = signSessionToken(uid, passwordVersion(pwHash), now, sessionSecret(db));
-  setAppCookie(req, res, 'estm_sid', token, 30 * 86400);
   res.json({
     ok: true,
-    user: sanitizeSelfUser(stu),
-    bootstrap: await buildBootstrapResponse(req, db, { userOverride: stu }),
+    redirect_to_login: true,
+    pending_approval: manualApprovalRequired ? 1 : 0,
+    email: stu.email,
+    bootstrap: await buildBootstrapResponse(req, db, { userOverride: null }),
   });
 }
 

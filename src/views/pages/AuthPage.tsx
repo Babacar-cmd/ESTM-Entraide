@@ -541,8 +541,8 @@ export function AuthPage({
                 <p className="text-[11px] text-[var(--ink-3)]">
                   {auth.regKind === 'student'
                     ? bootstrap.require_manual_approval
-                      ? 'Après vérification dans ta promotion, ton compte sera activé après validation de l’administrateur.'
-                      : 'Si tes informations correspondent à la promotion choisie, ton compte est créé immédiatement.'
+                      ? 'Si tes informations sont valides, ton compte sera activé après validation de l’administrateur et tu seras redirigé vers la connexion.'
+                      : 'Si tes informations sont valides, ton compte est créé et le formulaire de connexion s’affiche automatiquement.'
                     : 'Ton compte responsable sera activé après validation de l’administrateur.'}
                 </p>
 
