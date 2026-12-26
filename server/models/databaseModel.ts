@@ -231,6 +231,24 @@ export interface DbState {
   sugg_msgs: Array<{ id: number; user_id: number; from_admin: number; body: string; created_at: number; seen: number; cancelled_at: number }>;
   sugg_clear: Array<{ owner_id: number; viewer_id: number; upto_id: number }>;
   sugg_arch: Array<{ owner_id: number; at: number }>;
+  mentoring_threads: Array<{
+    id: number;
+    licence_user_id: number;
+    master_user_id: number;
+    subject: string;
+    status: 'open' | 'answered';
+    last_from: 'licence' | 'master';
+    created_at: number;
+    updated_at: number;
+  }>;
+  mentoring_msgs: Array<{
+    id: number;
+    thread_id: number;
+    user_id: number;
+    from_role: 'licence' | 'master';
+    body: string;
+    created_at: number;
+  }>;
   events: Array<{ id: number; title: string; place: string; note: string; starts_at: number; author_id: number; reminded: number; created_at: number }>;
   team_tasks: Array<{
     id: number;
@@ -537,6 +555,8 @@ export function createInitialDbState(): DbState {
       guichet_faq: 3,
       faq_history: 1,
       sugg_msgs: 1,
+      mentoring_threads: 1,
+      mentoring_msgs: 1,
       events: 2,
       team_tasks: 1,
       notifications: 1,
@@ -610,6 +630,8 @@ export function createInitialDbState(): DbState {
     sugg_msgs: [],
     sugg_clear: [],
     sugg_arch: [],
+    mentoring_threads: [],
+    mentoring_msgs: [],
     events: [
       {
         id: 1,
@@ -1144,6 +1166,8 @@ export function normalizeRestoredDbState(candidate: Partial<DbState>): DbState {
     settings: { ...base.settings, ...(candidate.settings || {}) },
     email_verifications: Array.isArray(candidate.email_verifications) ? candidate.email_verifications : [],
     push_subscriptions: Array.isArray(candidate.push_subscriptions) ? candidate.push_subscriptions : [],
+    mentoring_threads: Array.isArray(candidate.mentoring_threads) ? candidate.mentoring_threads : [],
+    mentoring_msgs: Array.isArray(candidate.mentoring_msgs) ? candidate.mentoring_msgs : [],
   };
 
   // Preserve built-in promotion logos or resolve matching logo if missing
@@ -1205,6 +1229,8 @@ export function normalizeRestoredDbState(candidate: Partial<DbState>): DbState {
     ['guichet_faq', merged.guichet_faq],
     ['faq_history', merged.faq_history],
     ['sugg_msgs', merged.sugg_msgs],
+    ['mentoring_threads', merged.mentoring_threads],
+    ['mentoring_msgs', merged.mentoring_msgs],
     ['events', merged.events],
     ['team_tasks', merged.team_tasks],
     ['notifications', merged.notifications],

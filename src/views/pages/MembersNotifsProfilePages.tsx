@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, BellOff, CheckCheck, ExternalLink, KeyRound, LogOut, Mail, MessageSquare, Search, Smartphone, Trash2, UserCheck, Users, Volume2, VolumeX } from 'lucide-react';
+import { Bell, BellOff, CheckCheck, ExternalLink, KeyRound, LogOut, Mail, MessageSquare, MessagesSquare, Search, Smartphone, Trash2, UserCheck, Users, Volume2, VolumeX } from 'lucide-react';
 import { ago, apiFetch, buildTeamsChatUrl } from '../../models/apiClient';
 import {
   getDeviceNotificationPermission,
@@ -257,7 +257,7 @@ export function NotificationsPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold">Notifications</h1>
-          <p className="text-sm text-[var(--ink-2)]">Alertes écran + son pour Guichet, Entraide, Groupes et Vote Numérique, même application fermée.</p>
+          <p className="text-sm text-[var(--ink-2)]">Alertes écran + son pour Guichet, Entraide, Mentorat, Groupes et Vote Numérique, même application fermée.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {isDeviceNotificationSupported() && (
@@ -367,6 +367,11 @@ export function NotificationsPage({
                 className="min-w-0 flex-1 text-left cursor-pointer"
               >
                 <div className="flex flex-wrap items-center gap-2">
+                  {n.kind === 'mentoring' && (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded bg-[var(--blue-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--blue)]">
+                      <MessagesSquare className="h-3 w-3" /> Mentorat
+                    </span>
+                  )}
                   <span className="font-bold text-sm text-[var(--ink)] break-words">{n.title}</span>
                   {n.n > 1 && (
                     <span className="shrink-0 rounded bg-[var(--blue)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
@@ -642,7 +647,7 @@ export function ProfilePage({
           <Bell className="h-4 w-4 text-[var(--blue)]" /> Notifications écran & Son
         </h2>
         <p className="text-xs text-[var(--ink-2)]">
-          Affiche les notifications automatiques directement sur l’écran de ton appareil accompagnées d’un signal sonore (questions, guichet, groupes, vote, agenda), même lorsque l’application installée est fermée.
+          Affiche les notifications automatiques directement sur l’écran de ton appareil accompagnées d’un signal sonore (questions, mentorat, guichet, groupes, vote, agenda), même lorsque l’application installée est fermée.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           {isDeviceNotificationSupported() && (

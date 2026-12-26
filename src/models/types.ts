@@ -338,6 +338,43 @@ export interface AiChatMessage {
   meta?: AiChatMeta;
 }
 
+export interface MentoringPerson {
+  id: number;
+  name: string;
+  level: string;
+  promo_name: string;
+  rank?: number;
+  level_label?: string;
+  filiere: string;
+  klass: string;
+  bio: string;
+}
+
+export interface MentoringMessage {
+  id: number;
+  thread_id: number;
+  user_id: number;
+  from_role: 'licence' | 'master';
+  author_name: string;
+  body: string;
+  created_at: number;
+}
+
+export interface MentoringThread {
+  id: number;
+  licence_user_id: number;
+  master_user_id: number;
+  role_in_thread?: 'asker' | 'mentor';
+  subject: string;
+  status: 'open' | 'answered';
+  last_from: 'licence' | 'master';
+  created_at: number;
+  updated_at: number;
+  licence_student: MentoringPerson;
+  master_student: MentoringPerson;
+  messages: MentoringMessage[];
+}
+
 export type PageId =
   | 'home'
   | 'help'
@@ -351,6 +388,7 @@ export type PageId =
   | 'figures'
   | 'vote'
   | 'assistant'
+  | 'mentoring'
   | 'suggestions'
   | 'team'
   | 'members'
@@ -378,6 +416,7 @@ export interface AppBootstrap {
   ai_has_key: boolean;
   ai_limit: number;
   unread_notifications: number;
+  unread_mentoring?: number;
   latest_notification_ts?: number;
   latest_notification?: {
     id: number;

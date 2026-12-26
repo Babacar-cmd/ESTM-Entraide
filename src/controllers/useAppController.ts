@@ -15,6 +15,8 @@ export type ThemeMode = 'auto' | 'light' | 'dark';
 
 export interface ToastState {
   msg: string;
+  body?: string;
+  url?: string;
   type: 'ok' | 'err';
 }
 
@@ -68,7 +70,7 @@ export function useAppController() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3500);
+    const timer = setTimeout(() => setToast(null), toast.url ? 6000 : 3500);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -136,7 +138,12 @@ export function useAppController() {
     };
     if (hasNewNotif) {
       triggerDeviceAndSound();
-      setToast({ msg: latest?.title ? `${latest.title}` : 'Nouvelle notification reçue.', type: 'ok' });
+      setToast({
+        msg: latest?.title || 'Nouvelle notification reçue.',
+        body: latest?.body || undefined,
+        url: latest?.url || '/?page=notifications',
+        type: 'ok',
+      });
     }
   }, []);
 
@@ -178,7 +185,7 @@ export function useAppController() {
       if (document.visibilityState === 'visible') {
         loadBootstrap();
       }
-    }, 25000);
+    }, 15000);
     window.addEventListener('focus', refreshIfStale);
     document.addEventListener('visibilitychange', refreshIfStale);
     return () => {

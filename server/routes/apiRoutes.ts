@@ -152,6 +152,12 @@ apiRouter.delete('/assistant', servicesCtrl.clearAssistant);
 apiRouter.get('/sondage', servicesCtrl.getSondage);
 apiRouter.post('/sondage', servicesCtrl.submitSondage);
 
+// Mentorat Licence <-> Master
+apiRouter.get('/mentoring', servicesCtrl.getMentoring);
+apiRouter.post('/mentoring/threads', servicesCtrl.createMentoringThread);
+apiRouter.post('/mentoring/threads/:id/reply', servicesCtrl.replyMentoringThread);
+apiRouter.post('/mentoring/threads/:id/read', servicesCtrl.markMentoringThreadRead);
+
 // Promotion (délégué / responsable de promotion)
 apiRouter.post('/promo/subjects', adminCtrl.managePromoSubjects);
 

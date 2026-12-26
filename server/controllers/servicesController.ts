@@ -14,6 +14,7 @@ import {
   AssistantServiceError,
   deskStaffIds,
   generateAssistantReply,
+  getStudentRank,
   isStaffOk,
   notifyEveryone,
   notifyMerge,
@@ -1295,4 +1296,266 @@ export async function submitSondage(req: Request, res: Response): Promise<void> 
   }
   await saveDb(db);
   res.json({ ok: true });
+}
+
+// ---------------- MENTORAT ENTRE PROMOTIONS (INFERIEURE -> SUPERIEURE) ----------------
+function mentoringUserSummary(
+  db: Parameters<typeof promoName>[0],
+  u?: { id: number; name: string; level: string; filiere: string; klass: string; bio: string; role: string }
+) {
+  if (!u) {
+    return {
+      id: 0,
+      name: 'Étudiant',
+      level: '',
+      promo_name: '',
+      rank: 0,
+      level_label: '',
+      filiere: '',
+      klass: '',
+      bio: '',
+    };
+  }
+  const promo = db.promotions.find((p) => p.code === u.level);
+  const rank = getStudentRank(db, u as Parameters<typeof getStudentRank>[1]);
+  const levelLabel = promo?.level || (rank === 1 ? 'L1' : rank === 2 ? 'L2' : rank === 3 ? 'L3' : rank === 4 ? 'M1' : rank === 5 ? 'M2' : '');
+  return {
+    id: u.id,
+    name: u.name,
+    level: u.level,
+    promo_name: promoName(db, u.level),
+    rank,
+    level_label: levelLabel,
+    filiere: u.filiere || promo?.filiere || '',
+    klass: u.klass || '',
+    bio: u.bio || '',
+  };
+}
+
+export async function getMentoring(req: Request, res: Response): Promise<void> {
+  const ctx = await requireAuth(req, res);
+  if (!ctx) return;
+  const { db, user } = ctx;
+  const myRank = getStudentRank(db, user);
+  if (myRank <= 0) {
+    res.json({ cycle: null, my_rank: 0, can_ask: false, can_receive: false, masters: [], mentors: [], threads: [] });
+    return;
+  }
+
+  const canAsk = myRank < 5;
+  const canReceive = myRank > 1;
+  const userMap = new Map(db.users.map((u) => [u.id, u]));
+  const myPromo = db.promotions.find((p) => p.code === user.level);
+  const myFiliere = (user.filiere || myPromo?.filiere || '').toUpperCase();
+
+  const mentors = canAsk
+    ? db.users
+        .filter((u) => {
+          if (u.id === user.id || u.status !== 'active') return false;
+          const targetRank = getStudentRank(db, u);
+          return targetRank > myRank;
+        })
+        .map((u) => mentoringUserSummary(db, u))
+        .sort((a, b) => {
+          const aSame = myFiliere && a.filiere.toUpperCase() === myFiliere ? 0 : 1;
+          const bSame = myFiliere && b.filiere.toUpperCase() === myFiliere ? 0 : 1;
+          if (aSame !== bSame) return aSame - bSame;
+          if (a.rank !== b.rank) return a.rank - b.rank;
+          return a.name.localeCompare(b.name, 'fr');
+        })
+    : [];
+
+  const threads = db.mentoring_threads
+    .filter((t) => t.licence_user_id === user.id || t.master_user_id === user.id)
+    .sort((a, b) => {
+      const aNeedsMyReply =
+        (a.master_user_id === user.id && a.last_from === 'licence') ||
+        (a.licence_user_id === user.id && a.last_from === 'master');
+      const bNeedsMyReply =
+        (b.master_user_id === user.id && b.last_from === 'licence') ||
+        (b.licence_user_id === user.id && b.last_from === 'master');
+      if (aNeedsMyReply !== bNeedsMyReply) return aNeedsMyReply ? -1 : 1;
+      return b.updated_at - a.updated_at || b.id - a.id;
+    })
+    .map((t) => {
+      const roleInThread: 'asker' | 'mentor' = t.master_user_id === user.id ? 'mentor' : 'asker';
+      const msgs = db.mentoring_msgs
+        .filter((m) => m.thread_id === t.id)
+        .sort((a, b) => a.id - b.id)
+        .map((m) => ({
+          ...m,
+          author_name: userMap.get(m.user_id)?.name || 'Étudiant',
+        }));
+      return {
+        ...t,
+        role_in_thread: roleInThread,
+        licence_student: mentoringUserSummary(db, userMap.get(t.licence_user_id)),
+        master_student: mentoringUserSummary(db, userMap.get(t.master_user_id)),
+        messages: msgs,
+      };
+    });
+
+  res.json({
+    cycle: myRank <= 3 ? 'licence' : 'master',
+    my_rank: myRank,
+    can_ask: canAsk,
+    can_receive: canReceive,
+    masters: mentors,
+    mentors,
+    threads,
+  });
+}
+
+export async function createMentoringThread(req: Request, res: Response): Promise<void> {
+  const ctx = await requireAuth(req, res);
+  if (!ctx) return;
+  const { db, user } = ctx;
+  const myRank = getStudentRank(db, user);
+  if (myRank <= 0 || myRank >= 5) {
+    res.status(403).json({ error: 'Seuls les étudiants ayant une promotion supérieure peuvent initier une question.' });
+    return;
+  }
+
+  const targetId = Number(req.body?.mentor_user_id ?? req.body?.master_user_id);
+  if (!Number.isInteger(targetId) || targetId <= 0 || targetId === user.id) {
+    res.status(400).json({ error: 'Sélectionne un étudiant d’une promotion supérieure.' });
+    return;
+  }
+  const mentorUser = db.users.find((u) => u.id === targetId && u.status === 'active');
+  const targetRank = mentorUser ? getStudentRank(db, mentorUser) : 0;
+  if (!mentorUser || targetRank <= myRank) {
+    res.status(400).json({ error: 'Tu peux uniquement adresser une question à un étudiant d’une promotion supérieure à la tienne.' });
+    return;
+  }
+
+  const subject = String(req.body?.subject || '').trim().slice(0, 120);
+  const body = String(req.body?.body || '').trim().slice(0, 3000);
+  if (subject.length < 3 || body.length < 2) {
+    res.status(400).json({ error: 'Donne un objet (3 caractères minimum) et écris ta question.' });
+    return;
+  }
+
+  const now = nowSec();
+  const tid = nextId(db, 'mentoring_threads');
+  db.mentoring_threads.push({
+    id: tid,
+    licence_user_id: user.id,
+    master_user_id: mentorUser.id,
+    subject,
+    status: 'open',
+    last_from: 'licence',
+    created_at: now,
+    updated_at: now,
+  });
+  db.mentoring_msgs.push({
+    id: nextId(db, 'mentoring_msgs'),
+    thread_id: tid,
+    user_id: user.id,
+    from_role: 'licence',
+    body,
+    created_at: now,
+  });
+
+  const senderPromo = promoName(db, user.level);
+  const preview = body.replace(/\s+/g, ' ').slice(0, 120);
+  notifyUser(
+    db,
+    mentorUser.id,
+    'mentoring',
+    `Question de ${user.name} (${senderPromo})`,
+    `${subject} — ${preview}`,
+    `/?page=mentoring&t=${tid}`
+  );
+
+  await saveDb(db);
+  res.json({ ok: true, id: tid });
+}
+
+export async function replyMentoringThread(req: Request, res: Response): Promise<void> {
+  const ctx = await requireAuth(req, res);
+  if (!ctx) return;
+  const { db, user } = ctx;
+  const myRank = getStudentRank(db, user);
+  const tid = Number(req.params.id);
+  const t = Number.isInteger(tid) ? db.mentoring_threads.find((x) => x.id === tid) : undefined;
+
+  if (myRank <= 0 || !t) {
+    res.status(404).json({ error: 'Discussion introuvable.' });
+    return;
+  }
+  const isAskerParticipant = t.licence_user_id === user.id;
+  const isMentorParticipant = t.master_user_id === user.id;
+  if (!isAskerParticipant && !isMentorParticipant) {
+    res.status(404).json({ error: 'Discussion introuvable.' });
+    return;
+  }
+
+  const body = String(req.body?.body || '').trim().slice(0, 3000);
+  if (body.length < 1) {
+    res.status(400).json({ error: 'Écris un message avant d’envoyer.' });
+    return;
+  }
+
+  const now = nowSec();
+  db.mentoring_msgs.push({
+    id: nextId(db, 'mentoring_msgs'),
+    thread_id: tid,
+    user_id: user.id,
+    from_role: isMentorParticipant ? 'master' : 'licence',
+    body,
+    created_at: now,
+  });
+  t.last_from = isMentorParticipant ? 'master' : 'licence';
+  t.status = isMentorParticipant ? 'answered' : 'open';
+  t.updated_at = now;
+
+  const preview = body.replace(/\s+/g, ' ').slice(0, 120);
+  const senderPromo = promoName(db, user.level);
+  if (isMentorParticipant) {
+    notifyUser(
+      db,
+      t.licence_user_id,
+      'mentoring',
+      `Réponse de ${user.name} (${senderPromo})`,
+      `${t.subject} — ${preview}`,
+      `/?page=mentoring&t=${tid}`
+    );
+  } else {
+    notifyUser(
+      db,
+      t.master_user_id,
+      'mentoring',
+      `Nouvelle question de ${user.name} (${senderPromo})`,
+      `${t.subject} — ${preview}`,
+      `/?page=mentoring&t=${tid}`
+    );
+  }
+
+  await saveDb(db);
+  res.json({ ok: true });
+}
+
+export async function markMentoringThreadRead(req: Request, res: Response): Promise<void> {
+  const ctx = await requireAuth(req, res);
+  if (!ctx) return;
+  const { db, user } = ctx;
+  const tid = Number(req.params.id);
+  const t = Number.isInteger(tid) ? db.mentoring_threads.find((x) => x.id === tid) : undefined;
+  if (!t || (t.licence_user_id !== user.id && t.master_user_id !== user.id)) {
+    res.status(404).json({ error: 'Discussion introuvable.' });
+    return;
+  }
+  const targetUrl = `/?page=mentoring&t=${tid}`;
+  const now = nowSec();
+  let marked = 0;
+  for (const n of db.notifications) {
+    if (n.user_id === user.id && n.kind === 'mentoring' && n.url === targetUrl && n.read_at === 0) {
+      n.read_at = now;
+      marked++;
+    }
+  }
+  if (marked > 0) {
+    await saveDb(db, { skipPushFlush: true });
+  }
+  res.json({ ok: true, marked });
 }

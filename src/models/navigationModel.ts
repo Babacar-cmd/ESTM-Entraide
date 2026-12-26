@@ -15,6 +15,7 @@ export type NavIconKey =
   | 'boutique'
   | 'members'
   | 'assistant'
+  | 'mentoring'
   | 'suggestions'
   | 'sondage'
   | 'promo'
@@ -99,10 +100,18 @@ export function getSecondaryNavDescriptors(bootstrap: AppBootstrap): NavDescript
     !lean &&
     Boolean(user) &&
     ((user!.role === 'manager' && user!.level === bootstrap.space) || (isAdmin && bootstrap.space !== 'ADM'));
+  const rank = getUserAcademicRank(bootstrap);
 
   return [
     ...(canManagePromo
       ? [{ id: 'promo' as PageId, label: 'Gérer ma promotion', iconKey: 'promo' as NavIconKey }]
+      : []),
+    ...(rank === 1
+      ? [{ id: 'mentoring' as PageId, label: 'Demander à un aîné', iconKey: 'mentoring' as NavIconKey }]
+      : rank >= 2 && rank <= 4
+      ? [{ id: 'mentoring' as PageId, label: 'Mentorat', iconKey: 'mentoring' as NavIconKey }]
+      : rank === 5
+      ? [{ id: 'mentoring' as PageId, label: 'Questions reçues', iconKey: 'mentoring' as NavIconKey }]
       : []),
     ...(lean
       ? [
@@ -130,6 +139,29 @@ export function getSecondaryNavDescriptors(bootstrap: AppBootstrap): NavDescript
         ]
       : []),
   ];
+}
+
+export function getUserAcademicRank(bootstrap: AppBootstrap): number {
+  const user = bootstrap.user;
+  if (!user || (user.role !== 'student' && user.role !== 'manager')) return 0;
+  const promo = bootstrap.promotions.find((p) => p.code === user.level);
+  const level = String(promo?.level || user.level || '').trim().toUpperCase();
+  const code = String(promo?.code || user.level || '').trim().toUpperCase();
+  if (/^L1(?:[^A-Z0-9]|$)/.test(level) || /^L1(?:-|$)/.test(code)) return 1;
+  if (/^L2(?:[^A-Z0-9]|$)/.test(level) || /^L2(?:-|$)/.test(code)) return 2;
+  if (/^L3(?:[^A-Z0-9]|$)/.test(level) || /^L3(?:-|$)/.test(code)) return 3;
+  if (/^M1(?:[^A-Z0-9]|$)/.test(level) || /^M1(?:-|$)/.test(code)) return 4;
+  if (/^M2(?:[^A-Z0-9]|$)/.test(level) || /^M2(?:-|$)/.test(code)) return 5;
+  if (level === 'LICENCE') return 1;
+  if (level === 'MASTER') return 4;
+  return 0;
+}
+
+export function getUserAcademicCycle(bootstrap: AppBootstrap): 'licence' | 'master' | null {
+  const rank = getUserAcademicRank(bootstrap);
+  if (rank >= 1 && rank <= 3) return 'licence';
+  if (rank >= 4 && rank <= 5) return 'master';
+  return null;
 }
 
 export function getActiveSpaceLabel(bootstrap: AppBootstrap): string {

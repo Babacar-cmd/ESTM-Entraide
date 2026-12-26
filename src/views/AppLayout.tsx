@@ -16,6 +16,7 @@ import {
   Lightbulb,
   Menu,
   MessageSquare,
+  MessagesSquare,
   Moon,
   Newspaper,
   Settings,
@@ -56,6 +57,7 @@ import { GuichetPage, SuggestionsPage } from './pages/GuichetAndSuggestionsPages
 import { HelpPage } from './pages/HelpAndPostPage';
 import { HomePage } from './pages/HomePage';
 import { ManagePromoPage } from './pages/ManagePromoPage';
+import { MentoringPage } from './pages/MentoringPage';
 import { MembersPage, NotificationsPage, ProfilePage } from './pages/MembersNotifsProfilePages';
 import { ResourcesPage, RoomsPage } from './pages/RoomsAndResourcesPage';
 import { VotePage } from './pages/VotePage';
@@ -90,6 +92,8 @@ function NavIcon({ iconKey }: { iconKey: NavIconKey }) {
       return <Users className="h-4 w-4" />;
     case 'assistant':
       return <Bot className="h-4 w-4" />;
+    case 'mentoring':
+      return <MessagesSquare className="h-4 w-4" />;
     case 'suggestions':
       return <Lightbulb className="h-4 w-4" />;
     case 'sondage':
@@ -105,13 +109,33 @@ function NavIcon({ iconKey }: { iconKey: NavIconKey }) {
   }
 }
 
-export function ToastBanner({ toast }: { toast: ToastState }) {
+export function ToastBanner({
+  toast,
+  onNavigateUrl,
+}: {
+  toast: ToastState;
+  onNavigateUrl?: (url: string) => void;
+}) {
+  const clickable = Boolean(toast.url && onNavigateUrl);
+  const bg = toast.type === 'err' ? 'bg-[var(--bad)]' : toast.url ? 'bg-[var(--blue)]' : 'bg-[var(--ok)]';
+  if (clickable) {
+    return (
+      <button
+        type="button"
+        role="status"
+        onClick={() => onNavigateUrl!(toast.url!)}
+        className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6 right-3 sm:right-4 left-3 sm:left-auto z-50 max-w-sm rounded-xl px-4 py-3 text-left text-xs text-white shadow-xl cursor-pointer hover:opacity-95 transition-opacity ${bg}`}
+      >
+        <div className="font-bold leading-snug">{toast.msg}</div>
+        {toast.body && <div className="mt-0.5 line-clamp-2 font-normal text-white/90">{toast.body}</div>}
+        <div className="mt-1 text-[10px] font-bold uppercase tracking-wide text-white/80">Ouvrir la discussion →</div>
+      </button>
+    );
+  }
   return (
     <div
       role="status"
-      className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6 right-3 sm:right-4 left-3 sm:left-auto z-50 max-w-sm rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-xl ${
-        toast.type === 'err' ? 'bg-[var(--bad)]' : 'bg-[var(--ok)]'
-      }`}
+      className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6 right-3 sm:right-4 left-3 sm:left-auto z-50 max-w-sm rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-xl ${bg}`}
     >
       {toast.msg}
     </div>
@@ -271,6 +295,15 @@ export function AppLayout({
             onToast={onToast}
           />
         );
+      case 'mentoring':
+        return (
+          <MentoringPage
+            bootstrap={bootstrap}
+            selectedThreadId={selectedThreadId}
+            onRefreshBootstrap={onRefreshBootstrap}
+            onToast={onToast}
+          />
+        );
       case 'sondage':
         return <SondagePage bootstrap={bootstrap} onToast={onToast} />;
       case 'members':
@@ -392,21 +425,33 @@ export function AppLayout({
 
             <div className="space-y-1 border-t border-[var(--line)] pt-3">
               <div className="px-3 pb-1 text-[11px] font-semibold text-[var(--ink-3)]">Campus & services</div>
-              {navSecondary.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.id)}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-150 ${
-                    page === item.id
-                      ? 'bg-[var(--blue)] text-white shadow-sm'
-                      : 'text-[var(--ink-2)] hover:bg-[var(--paper-2)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <NavIcon iconKey={item.iconKey} />
-                  <span className="truncate">{item.label}</span>
-                </button>
-              ))}
+              {navSecondary.map((item) => {
+                const badgeCount = item.id === 'mentoring' ? bootstrap.unread_mentoring || 0 : 0;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate(item.id)}
+                    className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-150 ${
+                      page === item.id
+                        ? 'bg-[var(--blue)] text-white shadow-sm'
+                        : 'text-[var(--ink-2)] hover:bg-[var(--paper-2)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    <NavIcon iconKey={item.iconKey} />
+                    <span className="truncate flex-1 text-left">{item.label}</span>
+                    {badgeCount > 0 && (
+                      <span
+                        className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
+                          page === item.id ? 'bg-white/25 text-white' : 'bg-[var(--bad)] text-white'
+                        }`}
+                      >
+                        {badgeCount > 99 ? '99+' : badgeCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </nav>
 
@@ -571,11 +616,16 @@ export function AppLayout({
         <button
           type="button"
           onClick={() => onSetMoreOpen(true)}
-          className={`flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-bold cursor-pointer ${
+          className={`relative flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-bold cursor-pointer ${
             moreOpen ? 'text-[var(--blue)]' : 'text-[var(--ink-3)]'
           }`}
         >
-          <Menu className="h-4 w-4" />
+          <span className="relative">
+            <Menu className="h-4 w-4" />
+            {(bootstrap.unread_mentoring || 0) > 0 && (
+              <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-[var(--bad)] ring-2 ring-[var(--paper)]" />
+            )}
+          </span>
           <span>Plus</span>
         </button>
       </nav>
@@ -615,19 +665,31 @@ export function AppLayout({
 
             <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-2">
               {[...navPrimary.slice(4), ...navSecondary, { id: 'profile' as PageId, label: 'Mon Profil', iconKey: 'profile' as NavIconKey }].map(
-                (item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onNavigate(item.id)}
-                    className={`flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold text-left cursor-pointer ${
-                      page === item.id ? 'bg-[var(--blue)] text-white' : 'bg-[var(--paper-2)] text-[var(--ink)]'
-                    }`}
-                  >
-                    <NavIcon iconKey={item.iconKey} />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                )
+                (item) => {
+                  const badgeCount = item.id === 'mentoring' ? bootstrap.unread_mentoring || 0 : 0;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onNavigate(item.id)}
+                      className={`flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold text-left cursor-pointer ${
+                        page === item.id ? 'bg-[var(--blue)] text-white' : 'bg-[var(--paper-2)] text-[var(--ink)]'
+                      }`}
+                    >
+                      <NavIcon iconKey={item.iconKey} />
+                      <span className="truncate flex-1">{item.label}</span>
+                      {badgeCount > 0 && (
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
+                            page === item.id ? 'bg-white/25 text-white' : 'bg-[var(--bad)] text-white'
+                          }`}
+                        >
+                          {badgeCount > 99 ? '99+' : badgeCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                }
               )}
             </div>
 
@@ -636,7 +698,7 @@ export function AppLayout({
         </div>
       )}
 
-      {toast && <ToastBanner toast={toast} />}
+      {toast && <ToastBanner toast={toast} onNavigateUrl={onNavigateUrl} />}
     </div>
   );
 }

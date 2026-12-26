@@ -200,6 +200,7 @@ async function buildBootstrapResponse(
       ai_has_key: false,
       ai_limit: 0,
       unread_notifications: 0,
+      unread_mentoring: 0,
       latest_notification_ts: 0,
       announcement: '',
       filieres: [],
@@ -214,6 +215,7 @@ async function buildBootstrapResponse(
     .sort((a, b) => a.sort - b.sort || a.id - b.id);
   const unreadNotifs = db.notifications.filter((n) => n.user_id === user.id && n.read_at === 0);
   const unread = unreadNotifs.length;
+  const unreadMentoring = unreadNotifs.filter((n) => n.kind === 'mentoring').length;
   const latestNotif = unreadNotifs.reduce<(typeof unreadNotifs)[number] | null>((best, n) => {
     if (!best) return n;
     if (n.created_at > best.created_at) return n;
@@ -245,6 +247,7 @@ async function buildBootstrapResponse(
     ai_limit: Number(db.settings.ai_limit || 15),
     push_vapid_public_key: vapid.publicKey,
     unread_notifications: unread,
+    unread_mentoring: unreadMentoring,
     latest_notification_ts: latestNotifTs,
     latest_notification: latestNotif
       ? {

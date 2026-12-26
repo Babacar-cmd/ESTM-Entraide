@@ -453,6 +453,40 @@ export function deskStaffIds(db: DbState, desk: DeskType): number[] {
     .map((u) => u.id);
 }
 
+export type AcademicCycle = 'licence' | 'master' | null;
+
+export function getRankForPromo(promo?: { level?: string; code?: string } | null): number {
+  const level = String(promo?.level || '').trim().toUpperCase();
+  const code = String(promo?.code || '').trim().toUpperCase();
+  if (/^L1(?:[^A-Z0-9]|$)/.test(level) || /^L1(?:-|$)/.test(code)) return 1;
+  if (/^L2(?:[^A-Z0-9]|$)/.test(level) || /^L2(?:-|$)/.test(code)) return 2;
+  if (/^L3(?:[^A-Z0-9]|$)/.test(level) || /^L3(?:-|$)/.test(code)) return 3;
+  if (/^M1(?:[^A-Z0-9]|$)/.test(level) || /^M1(?:-|$)/.test(code)) return 4;
+  if (/^M2(?:[^A-Z0-9]|$)/.test(level) || /^M2(?:-|$)/.test(code)) return 5;
+  if (level === 'LICENCE') return 1;
+  if (level === 'MASTER') return 4;
+  return 0;
+}
+
+export function getStudentRank(db: DbState, user: DbUser): number {
+  if (user.role !== 'student' && user.role !== 'manager') return 0;
+  const promo = db.promotions.find((p) => p.code === user.level);
+  return getRankForPromo(promo || { level: user.level, code: user.level });
+}
+
+export function getCycleForPromo(promo?: { level?: string; code?: string } | null): AcademicCycle {
+  const rank = getRankForPromo(promo);
+  if (rank >= 1 && rank <= 3) return 'licence';
+  if (rank >= 4 && rank <= 5) return 'master';
+  return null;
+}
+
+export function getStudentCycle(db: DbState, user: DbUser): AcademicCycle {
+  if (user.role !== 'student' && user.role !== 'manager') return null;
+  const promo = db.promotions.find((p) => p.code === user.level);
+  return getCycleForPromo(promo || { level: user.level, code: user.level });
+}
+
 export function officeStats(db: DbState) {
   const now = nowSec();
   const weekAgo = now - 7 * 86400;
