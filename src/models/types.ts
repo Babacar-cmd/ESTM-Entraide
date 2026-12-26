@@ -297,6 +297,47 @@ export interface SuggestionThread {
   }>;
 }
 
+export interface AiChatMeta {
+  classified_subject?: {
+    id: number;
+    name: string;
+    semester?: string;
+    hue: number;
+  } | null;
+  solved_questions?: Array<{
+    id: number;
+    title: string;
+    subject_name?: string;
+    excerpt: string;
+    url: string;
+  }>;
+  resources?: Array<{
+    id: number;
+    title: string;
+    subject_name?: string;
+    excerpt: string;
+    file_names: string[];
+    has_url: boolean;
+    url: string;
+  }>;
+  sources?: Array<{
+    label: string;
+    kind: 'question' | 'resource';
+    ref_url?: string;
+  }>;
+  is_unknown?: boolean;
+  is_exercise_guidance?: boolean;
+  mode?: 'ai' | 'direct';
+}
+
+export interface AiChatMessage {
+  id: number;
+  role: 'user' | 'assistant';
+  body: string;
+  created_at?: number;
+  meta?: AiChatMeta;
+}
+
 export type PageId =
   | 'home'
   | 'help'

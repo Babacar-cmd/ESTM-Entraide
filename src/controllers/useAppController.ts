@@ -290,14 +290,6 @@ export function useAppController() {
     [pushCurrentSnapshot]
   );
 
-  const handoffGuichet = useCallback(
-    (prefill: GuichetPrefill) => {
-      setGuichetPrefill(prefill);
-      navigate('guichet');
-    },
-    [navigate]
-  );
-
   const clearGuichetPrefill = useCallback(() => {
     setGuichetPrefill(null);
   }, []);
@@ -408,7 +400,6 @@ export function useAppController() {
     openPost,
     openRoom,
     openGroup,
-    handoffGuichet,
     switchSpace,
     handleLogout,
   };

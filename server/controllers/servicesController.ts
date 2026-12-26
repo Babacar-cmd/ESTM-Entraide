@@ -11,6 +11,7 @@ import {
   verifyPassword,
 } from '../models/databaseModel.ts';
 import {
+  AssistantServiceError,
   deskStaffIds,
   generateAssistantReply,
   isStaffOk,
@@ -1178,6 +1179,10 @@ export async function askAssistant(req: Request, res: Response): Promise<void> {
   const ctx = await requireAuth(req, res);
   if (!ctx) return;
   const { db, user, space } = ctx;
+  if (db.settings.ai_on === '0') {
+    res.status(403).json({ error: "L'Assistant ESTM est actuellement désactivé par l'administrateur." });
+    return;
+  }
   const question = String(req.body?.question || '').trim().slice(0, 600);
   if (question.length < 2) {
     res.status(400).json({ error: 'Pose une question.' });
@@ -1194,13 +1199,32 @@ export async function askAssistant(req: Request, res: Response): Promise<void> {
     res.status(429).json({ error: `Limite quotidienne atteinte (${limit} questions par jour).` });
     return;
   }
+
+  let result;
+  try {
+    result = await generateAssistantReply(db, user, space, question);
+  } catch (err) {
+    if (err instanceof AssistantServiceError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
+
   const now = nowSec();
   db.ai_chat.push({ id: nextId(db, 'ai_chat'), user_id: user.id, role: 'user', body: question, created_at: now });
-  const answer = await generateAssistantReply(db, user, space, question);
-  db.ai_chat.push({ id: nextId(db, 'ai_chat'), user_id: user.id, role: 'assistant', body: answer, created_at: nowSec() });
+  const assistantMsg = {
+    id: nextId(db, 'ai_chat'),
+    user_id: user.id,
+    role: 'assistant' as const,
+    body: result.answer,
+    created_at: nowSec(),
+    meta: result.meta,
+  };
+  db.ai_chat.push(assistantMsg);
   usage.n += 1;
   await saveDb(db);
-  res.json({ ok: true, answer });
+  res.json({ ok: true, answer: result.answer, meta: result.meta, message: assistantMsg });
 }
 
 export async function clearAssistant(req: Request, res: Response): Promise<void> {

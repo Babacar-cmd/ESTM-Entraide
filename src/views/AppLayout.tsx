@@ -146,7 +146,6 @@ export function AppLayout({
   onOpenPost,
   onOpenRoom,
   onOpenGroup,
-  onHandoffGuichet,
   onSwitchSpace,
   onLogout,
 }: {
@@ -177,7 +176,6 @@ export function AppLayout({
   onOpenPost: (postId: number) => void;
   onOpenRoom: (scope: string) => void;
   onOpenGroup: (groupId: number) => void;
-  onHandoffGuichet: (prefill: GuichetPrefill) => void;
   onSwitchSpace: (space: string) => Promise<void>;
   onLogout: () => Promise<void>;
 }) {
@@ -266,7 +264,13 @@ export function AppLayout({
       case 'team':
         return <TeamPage bootstrap={bootstrap} onToast={onToast} />;
       case 'assistant':
-        return <AssistantPage bootstrap={bootstrap} onHandoffGuichet={onHandoffGuichet} onToast={onToast} />;
+        return (
+          <AssistantPage
+            bootstrap={bootstrap}
+            onNavigateUrl={onNavigateUrl}
+            onToast={onToast}
+          />
+        );
       case 'sondage':
         return <SondagePage bootstrap={bootstrap} onToast={onToast} />;
       case 'members':

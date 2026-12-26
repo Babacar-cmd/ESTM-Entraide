@@ -94,7 +94,6 @@ export default function App() {
       onOpenPost={ctrl.openPost}
       onOpenRoom={ctrl.openRoom}
       onOpenGroup={ctrl.openGroup}
-      onHandoffGuichet={ctrl.handoffGuichet}
       onSwitchSpace={ctrl.switchSpace}
       onLogout={ctrl.handleLogout}
     />

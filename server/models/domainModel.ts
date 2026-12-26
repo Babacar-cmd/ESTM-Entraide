@@ -2,10 +2,10 @@ import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
 import {
   ADM,
+  type AiChatMeta,
   type DbState,
   type DbStoredFile,
   type DbUser,
-  DESKS,
   type DeskType,
   nextId,
 } from './databaseModel.ts';
@@ -514,45 +514,6 @@ function humanSpan(sec: number): string {
   return `${Math.floor(sec / 86400)} j ${Math.floor((sec % 86400) / 3600)} h`;
 }
 
-const AI_GUIDE: Array<[string, string]> = [
-  [
-    'À quoi sert la plateforme',
-    "ESTM Entraide réunit les étudiants et les responsables de l'école au même endroit : entraide sur les cours (questions et réponses), salons de discussion par matière, groupes de travail, ressources partagées, Guichet pour joindre les responsables, journal et figures de l'école, boutique des étudiants entrepreneurs, agenda et vote numérique.",
-  ],
-  [
-    'Entraide, salons, groupes, ressources',
-    'Entraide : un étudiant pose une question sur une matière, les autres répondent et la meilleure réponse est acceptée. Salons : un salon de discussion par matière et un salon « Vie de classe » par promotion. Groupes de travail : groupes publics ou privés avec objectif, échéance et tâches. Ressources : cours, exercices et liens partagés par matière.',
-  ],
-  [
-    'Guichet ESTM',
-    "Pour écrire en privé au responsable Accueil et orientation (inscription, filières, documents, orientation) ou au responsable Communication (actualités, événements, idées, signalements). Tu peux modifier ou annuler ton message ou supprimer la discussion de ta liste.",
-  ],
-  [
-    'Suggestions',
-    "Pour écrire directement à l'administrateur : une idée, un problème, une remarque. Menu Suggestions.",
-  ],
-  [
-    'Mot de passe oublié',
-    "Sur la page de connexion, « Mot de passe oublié » : tu demandes un code, l'administrateur te le transmet, puis tu choisis un nouveau mot de passe.",
-  ],
-  [
-    'Vote Numérique',
-    "Le menu Vote Numérique affiche le scrutin en cours. Chaque inscrit vote une seule fois et le choix reste secret. Les résultats sont visibles après la proclamation.",
-  ],
-  ['Journal ESTM', "Le Journal ESTM publie les actualités de l'école avec photos et vidéos."],
-  ['Figures ESTM', "Figures ESTM présente les professeurs, l'administration et les alumni."],
-  ['Étudiants Entrepreneurs', "La boutique des étudiants entrepreneurs : produits et services proposés par les étudiants pendant 24h."],
-  ['Agenda', "L'agenda de l'école affiche les prochains événements."],
-  [
-    'Changement de promotion',
-    "En fin d'année académique, l'administrateur archive les promotions et fait passer chaque étudiant au niveau supérieur avec les mêmes identifiants.",
-  ],
-  [
-    "Installer l'application",
-    "Sur téléphone ou ordinateur, utilise le bouton « Installer l'application » (ou dans Safari iPhone : Partager > Sur l'écran d'accueil).",
-  ],
-];
-
 function normText(s: string): string {
   return s
     .toLowerCase()
@@ -577,91 +538,478 @@ function tokenize(s: string): string[] {
   );
 }
 
-export function buildKnowledge(db: DbState, user: DbUser, space: string): Array<[string, string, string]> {
-  const k: Array<[string, string, string]> = [];
-  for (const f of db.guichet_faq.filter((x) => x.deleted_at === 0).slice(-60)) {
-    k.push([f.question, f.answer, `FAQ ${DESKS[f.desk] || 'Guichet'}`]);
-  }
-  for (const [t, b] of AI_GUIDE) {
-    k.push([t, b, 'Guide de la plateforme']);
-  }
-  const now = nowSec();
-  for (const ev of db.events.filter((e) => e.starts_at >= now - 3600).slice(0, 12)) {
-    const dt = new Date(ev.starts_at * 1000).toLocaleDateString('fr-FR', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    k.push([ev.title, `Prévu le ${dt}${ev.place ? `, lieu : ${ev.place}` : ''}${ev.note ? `. ${ev.note}` : ''}.`, 'Agenda']);
-  }
-  if (user.role === 'admin' || user.role === 'staff') {
-    const st = officeStats(db);
-    k.push([
-      'Activité du bureau en direct',
-      `${st.pend_accueil} demande(s) en attente à l'Accueil, ${st.pend_communication} en Communication, temps de réponse moyen : ${st.avg}, ${st.new7} nouvel(s) inscrit(s) cette semaine, vote : ${st.vote}.`,
-      'Chiffres en direct',
-    ]);
-  }
-  const ann = (db.settings[`announcement_${space}`] || '').trim();
-  if (ann) {
-    k.push(["Annonce de l'administration", ann, 'Annonce']);
-  }
-  return k;
+function truncateExcerpt(raw: string, maxLen = 170): string {
+  const cleaned = raw.replace(/```[\s\S]*?```/g, '[extrait de code]').replace(/\s+/g, ' ').trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  return `${cleaned.slice(0, maxLen - 1).trimEnd()}…`;
 }
 
-export async function generateAssistantReply(db: DbState, user: DbUser, space: string, question: string): Promise<string> {
-  const knowledge = buildKnowledge(db, user, space);
-  const qw = tokenize(question);
-  const scored: Array<[number, [string, string, string]]> = [];
-  for (const row of knowledge) {
-    const t = normText(row[0]);
-    const b = normText(row[1]);
-    let sc = 0;
+function scoreTokens(qw: string[], fields: Array<[string, number]>): number {
+  let sc = 0;
+  for (const [text, weight] of fields) {
+    const norm = normText(text);
+    if (!norm) continue;
     for (const w of qw) {
-      if (t.includes(w)) sc += 3;
-      if (b.includes(w)) sc += 1;
+      if (norm.includes(w)) sc += weight;
     }
-    if (sc >= 2) scored.push([sc, row]);
   }
-  scored.sort((a, b) => b[0] - a[0]);
-  const hits = scored.slice(0, 4).map((x) => x[1]);
+  return sc;
+}
+
+export interface AssistantReplyResult {
+  answer: string;
+  meta: AiChatMeta;
+}
+
+interface GeminiAssistantJson {
+  subject_id?: number;
+  is_unknown?: boolean;
+  is_exercise_guidance?: boolean;
+  answer?: string;
+  cited_sources?: string[];
+  recommended_question_ids?: number[];
+  recommended_resource_ids?: number[];
+}
+
+export class AssistantServiceError extends Error {
+  status: number;
+  constructor(message: string, status = 502) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function generateAssistantReply(
+  db: DbState,
+  user: DbUser,
+  space: string,
+  question: string
+): Promise<AssistantReplyResult> {
+  const targetPromo = space && space !== ADM ? space : user.role !== 'admin' && user.role !== 'staff' ? user.level : '';
+
+  if (!targetPromo) {
+    return {
+      answer:
+        "Je ne peux pas répondre sans promotion active sélectionnée. Sélectionne une promotion pour que je puisse classer ta question par matière et m’appuyer sur ses questions résolues et ses ressources.",
+      meta: {
+        classified_subject: null,
+        solved_questions: [],
+        resources: [],
+        sources: [],
+        is_unknown: true,
+        is_exercise_guidance: false,
+        mode: 'direct',
+      },
+    };
+  }
+
+  const promoSubjects = db.subjects
+    .filter((s) => s.level === targetPromo)
+    .sort((a, b) => a.sort - b.sort || a.id - b.id);
+  const subjectById = new Map(promoSubjects.map((s) => [s.id, s]));
+
+  const qw = tokenize(question);
+
+  // 1. Score promotion subjects directly
+  const subjectScores = new Map<number, number>();
+  for (const s of promoSubjects) {
+    const sc = scoreTokens(qw, [
+      [s.name, 5],
+      [s.description || '', 2],
+      [s.semester || '', 1],
+    ]);
+    if (sc > 0) subjectScores.set(s.id, sc);
+  }
+
+  // 2. Gather solved questions strictly from the active promotion
+  const solvedCandidates = db.posts
+    .filter((p) => p.level === targetPromo && p.type === 'question' && (p.solved === 1 || p.accepted_reply_id !== null))
+    .map((p) => {
+      const accepted = p.accepted_reply_id
+        ? db.replies.find((r) => r.id === p.accepted_reply_id)
+        : [...db.replies].filter((r) => r.post_id === p.id).sort((a, b) => b.id - a.id)[0];
+      const subj = p.subject_id ? subjectById.get(p.subject_id) : undefined;
+      const sc = scoreTokens(qw, [
+        [p.title, 4],
+        [p.body, 2],
+        [accepted?.body || '', 2],
+        [subj?.name || '', 2],
+      ]);
+      return { post: p, accepted, subj, score: sc };
+    })
+    .sort((a, b) => b.score - a.score || b.post.created_at - a.post.created_at);
+
+  // 3. Gather resources strictly from the active promotion
+  const resourceCandidates = db.posts
+    .filter((p) => p.level === targetPromo && p.type === 'resource')
+    .map((p) => {
+      const subj = p.subject_id ? subjectById.get(p.subject_id) : undefined;
+      const files = db.files
+        .filter((f) => f.owner_type === 'resource' && Number(f.owner_id) === p.id)
+        .map((f) => f.name);
+      const sc = scoreTokens(qw, [
+        [p.title, 4],
+        [p.body, 2],
+        [files.join(' '), 3],
+        [p.url || '', 1],
+        [subj?.name || '', 2],
+      ]);
+      return { post: p, subj, files, score: sc };
+    })
+    .sort((a, b) => b.score - a.score || b.post.created_at - a.post.created_at);
+
+  // Boost subject score slightly from strong solved/resource hits
+  for (const hit of solvedCandidates.slice(0, 4)) {
+    if (hit.score >= 3 && hit.subj) {
+      subjectScores.set(hit.subj.id, (subjectScores.get(hit.subj.id) || 0) + 1);
+    }
+  }
+  for (const hit of resourceCandidates.slice(0, 4)) {
+    if (hit.score >= 3 && hit.subj) {
+      subjectScores.set(hit.subj.id, (subjectScores.get(hit.subj.id) || 0) + 1);
+    }
+  }
+
+  const topSolvedForPrompt = [
+    ...solvedCandidates.filter((x) => x.score >= 2).slice(0, 6),
+    ...solvedCandidates.filter((x) => x.score < 2).slice(0, 6),
+  ].slice(0, 10);
+
+  const topResourcesForPrompt = [
+    ...resourceCandidates.filter((x) => x.score >= 2).slice(0, 6),
+    ...resourceCandidates.filter((x) => x.score < 2).slice(0, 6),
+  ].slice(0, 10);
+
+  const fallbackSubjectEntry = [...subjectScores.entries()].sort((a, b) => b[1] - a[1])[0];
+  const fallbackSubject =
+    fallbackSubjectEntry && fallbackSubjectEntry[1] >= 2 ? subjectById.get(fallbackSubjectEntry[0]) || null : null;
+
+  const strongSolvedHits = solvedCandidates.filter((x) => x.score >= 2).slice(0, 3);
+  const strongResourceHits = resourceCandidates.filter((x) => x.score >= 2).slice(0, 3);
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (apiKey && apiKey !== 'MY_GEMINI_API_KEY' && db.settings.ai_on !== '0') {
-    try {
-      const ai = new GoogleGenAI({ apiKey });
-      const ctx = hits.map((h) => `- ${h[0]} : ${h[1]} [${h[2]}]`).join('\n');
-      const guide = AI_GUIDE.map(([t, x]) => `- ${t} : ${x}`).join('\n');
-      const prompt = `Tu es l'Assistant ESTM, l'assistant de la plateforme ESTM Entraide (école ESTM, Dakar).
-Règles : réponds en français, simplement, en 5 phrases maximum. N'invente jamais une règle, une date ou un tarif : appuie-toi sur les informations ci-dessous. Si tu ne sais pas, oriente vers le Guichet ESTM (Accueil et orientation ou Communication).
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
 
-Fonctions :
-${guide}
+    const subjectsContext =
+      promoSubjects.length > 0
+        ? promoSubjects
+            .map(
+              (s) =>
+                `- ID ${s.id} : ${s.name}${s.semester ? ` (${s.semester})` : ''}${s.description ? ` — ${s.description}` : ''}`
+            )
+            .join('\n')
+        : '(aucune matière définie pour cette promotion)';
 
-Contexte pertinent :
-${ctx || '(aucune correspondance directe)'}
+    const solvedContext =
+      topSolvedForPrompt.length > 0
+        ? topSolvedForPrompt
+            .map((h) => {
+              const replyTxt = h.accepted?.body ? truncateExcerpt(h.accepted.body, 320) : '(aucun texte de réponse)';
+              return `- [Q#${h.post.id}] Titre : « ${h.post.title} » | Matière : ${h.subj?.name || 'Non classée'} | Détail : ${truncateExcerpt(h.post.body, 180)} | Réponse acceptée : ${replyTxt}`;
+            })
+            .join('\n')
+        : '(aucune question résolue enregistrée dans cette promotion)';
 
-Question de ${user.name} : ${question}`;
+    const resourcesContext =
+      topResourcesForPrompt.length > 0
+        ? topResourcesForPrompt
+            .map((r) => {
+              const filesTxt = r.files.length > 0 ? ` | Fichiers : ${r.files.join(', ')}` : '';
+              const urlTxt = r.post.url ? ` | Lien : ${r.post.url}` : '';
+              return `- [R#${r.post.id}] Titre : « ${r.post.title} » | Matière : ${r.subj?.name || 'Non classée'} | Description : ${truncateExcerpt(r.post.body, 220)}${filesTxt}${urlTxt}`;
+            })
+            .join('\n')
+        : '(aucune ressource partagée dans cette promotion)';
 
-      const resp = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents: prompt,
-      });
-      if (resp.text && resp.text.trim()) {
-        return resp.text.trim();
+    const systemInstruction = `Tu es l'Assistant IA pédagogique d'ESTM Entraide.
+Toute ancienne fonction générale (FAQ administrative, guide de plateforme, agenda, annonces, vie du campus, orientation générale) a été révoquée. Tu ne réponds JAMAIS sur ces sujets avec des connaissances générales.
+
+Ta UNIQUE et EXACTE fonction comporte ces 5 règles impératives :
+1. CLASSER la question par matière : choisis le subject_id EXACT parmi la liste des matières de la promotion active. Si aucune matière ne correspond, mets subject_id = 0.
+2. PROPOSER les questions déjà résolues (recommended_question_ids) et les ressources de la promotion (recommended_resource_ids) qui sont réellement pertinentes pour la question (uniquement des IDs présents dans les listes fournies, sinon []).
+3. DONNER UNE PISTE appuyée EXCLUSIVEMENT sur ces questions résolues et ressources de la promotion, EN CITANT EXPLICITEMENT ta source dans la réponse (ex. « D'après la ressource "…" » ou « Voir la question résolue "…" ») et en listant les clés exactes utilisées dans cited_sources (uniquement au format "Q#ID" ou "R#ID").
+4. DIRE CLAIREMENT QUAND TU NE SAIS PAS : si aucune question résolue ni ressource fournie dans la promotion ne permet d'appuyer une piste fiable (ou si la question est hors de ces sources, par exemple administrative ou sans support dans la promotion), mets is_unknown = true, laisse cited_sources = [], et dis honnêtement que tu ne sais pas répondre à partir des questions résolues et ressources de la promotion, en invitant l'étudiant à poser sa question dans Entraide. N'invente JAMAIS de source, de cours ni de réponse non appuyée sur les données fournies.
+5. GUIDER L'ÉTUDIANT SANS DONNER LA SOLUTION COMPLÈTE D'UN EXERCICE : dès que la question porte sur un exercice, un TP, un problème, un calcul, une requête SQL, un algorithme ou du code, mets is_exercise_guidance = true. Ne donne JAMAIS la solution complète, ni le corrigé entier, ni le code final prêt à copier. Donne seulement une piste de méthode, la notion à vérifier dans la source citée, et une première étape ou question de guidage.
+
+Réponds en français, de manière claire, concise et bienveillante (tutoie l'étudiant). Ne cite aucune clé technique brute comme "[Q#3]" dans answer : cite le titre naturel entre guillemets.`;
+
+    const prompt = `Promotion active : ${targetPromo}
+
+Matières disponibles de la promotion :
+${subjectsContext}
+
+Questions déjà résolues de la promotion :
+${solvedContext}
+
+Ressources de la promotion :
+${resourcesContext}
+
+Question de l'étudiant :
+${question}`;
+
+    const schema = {
+      type: 'object',
+      properties: {
+        subject_id: {
+          type: 'integer',
+          description: 'ID exact de la matière de la promotion active, ou 0 si aucune matière ne correspond.',
+        },
+        is_unknown: {
+          type: 'boolean',
+          description: 'true si aucune question résolue ni ressource fournie ne permet d’appuyer une piste fiable.',
+        },
+        is_exercise_guidance: {
+          type: 'boolean',
+          description: 'true si la réponse guide l’étudiant sur un exercice/TP/problème sans donner la solution complète.',
+        },
+        answer: {
+          type: 'string',
+          description: 'Piste appuyée exclusivement sur les sources de la promotion en citant les titres exacts, ou aveu honnête que tu ne sais pas.',
+        },
+        cited_sources: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Clés exactes des sources utilisées, uniquement au format "Q#ID" ou "R#ID".',
+        },
+        recommended_question_ids: {
+          type: 'array',
+          items: { type: 'integer' },
+          description: 'IDs exacts des questions résolues pertinentes de la promotion.',
+        },
+        recommended_resource_ids: {
+          type: 'array',
+          items: { type: 'integer' },
+          description: 'IDs exacts des ressources pertinentes de la promotion.',
+        },
+      },
+      required: [
+        'subject_id',
+        'is_unknown',
+        'is_exercise_guidance',
+        'answer',
+        'cited_sources',
+        'recommended_question_ids',
+        'recommended_resource_ids',
+      ],
+    };
+
+    const allowedSolvedMap = new Map(topSolvedForPrompt.map((x) => [x.post.id, x]));
+    const allowedResourceMap = new Map(topResourcesForPrompt.map((x) => [x.post.id, x]));
+
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const interaction = await ai.interactions.create({
+          model: 'gemini-helium',
+          system_instruction: systemInstruction,
+          input: prompt,
+          store: false,
+          generation_config: {
+            thinking_level: 'low',
+          },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema,
+          },
+        });
+
+        const rawJson = interaction.output_text?.trim();
+        if (!rawJson) {
+          throw new Error('Réponse vide du service IA.');
+        }
+        const parsed = JSON.parse(rawJson) as GeminiAssistantJson;
+        const answerText = String(parsed.answer || '').trim();
+        if (!answerText) {
+          throw new Error('Texte de réponse IA vide.');
+        }
+
+        const matchedSubj =
+          parsed.subject_id && parsed.subject_id > 0 ? subjectById.get(parsed.subject_id) || null : null;
+
+        const recQuestions = Array.from(new Set(parsed.recommended_question_ids || []))
+          .map((id) => allowedSolvedMap.get(Number(id)))
+          .filter((x): x is NonNullable<typeof x> => Boolean(x))
+          .slice(0, 4)
+          .map((x) => ({
+            id: x.post.id,
+            title: x.post.title,
+            subject_name: x.subj?.name,
+            excerpt: truncateExcerpt(x.accepted?.body || x.post.body, 140),
+            url: `/?page=help&post=${x.post.id}`,
+          }));
+
+        const recResources = Array.from(new Set(parsed.recommended_resource_ids || []))
+          .map((id) => allowedResourceMap.get(Number(id)))
+          .filter((x): x is NonNullable<typeof x> => Boolean(x))
+          .slice(0, 4)
+          .map((r) => ({
+            id: r.post.id,
+            title: r.post.title,
+            subject_name: r.subj?.name,
+            excerpt: truncateExcerpt(r.post.body, 140),
+            file_names: r.files,
+            has_url: Boolean(r.post.url && /^https?:\/\//i.test(r.post.url)),
+            url: '/?page=resources',
+          }));
+
+        const sources: NonNullable<AiChatMeta['sources']> = [];
+        const seenLabels = new Set<string>();
+        const pushSource = (label: string, kind: 'question' | 'resource', ref_url?: string) => {
+          if (!label || seenLabels.has(label)) return;
+          seenLabels.add(label);
+          sources.push({ label, kind, ref_url });
+        };
+
+        for (const rawKey of parsed.cited_sources || []) {
+          const key = String(rawKey || '').trim();
+          const qm = /^Q#(\d+)$/i.exec(key);
+          if (qm) {
+            const qHit = allowedSolvedMap.get(Number(qm[1]));
+            if (qHit) {
+              pushSource(`Question résolue : « ${qHit.post.title} »`, 'question', `/?page=help&post=${qHit.post.id}`);
+              continue;
+            }
+          }
+          const rm = /^R#(\d+)$/i.exec(key);
+          if (rm) {
+            const rHit = allowedResourceMap.get(Number(rm[1]));
+            if (rHit) {
+              pushSource(`Ressource : « ${rHit.post.title} »`, 'resource', '/?page=resources');
+              continue;
+            }
+          }
+        }
+
+        const isUnknown = Boolean(parsed.is_unknown) || (sources.length === 0 && recQuestions.length === 0 && recResources.length === 0);
+
+        return {
+          answer: answerText,
+          meta: {
+            classified_subject: matchedSubj
+              ? { id: matchedSubj.id, name: matchedSubj.name, semester: matchedSubj.semester, hue: matchedSubj.hue }
+              : null,
+            solved_questions: isUnknown ? [] : recQuestions,
+            resources: isUnknown ? [] : recResources,
+            sources: isUnknown ? [] : sources,
+            is_unknown: isUnknown,
+            is_exercise_guidance: !isUnknown && Boolean(parsed.is_exercise_guidance),
+            mode: 'ai',
+          },
+        };
+      } catch (err) {
+        lastErr = err;
+        const status = (err as { status?: number })?.status;
+        if (attempt === 0 && (status === 500 || status === 502 || status === 503)) {
+          await new Promise((r) => setTimeout(r, 400));
+          continue;
+        }
+        break;
       }
-    } catch {
-      // Fallback gracefully to offline search
     }
+
+    const status = (lastErr as { status?: number })?.status;
+    const msg = String((lastErr as Error)?.message || '');
+    console.error('[Assistant IA] Gemini error:', status, msg);
+    if (status === 403 || status === 400 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+      throw new AssistantServiceError(
+        "L'assistant IA ne parvient pas à s'authentifier auprès du service Gemini. Vérifie la clé API dans Settings > Secrets.",
+        502
+      );
+    }
+    if (status === 429 || /RESOURCE_EXHAUSTED/i.test(msg)) {
+      throw new AssistantServiceError(
+        "Quota du service Gemini temporairement atteint. Réessaie dans quelques instants.",
+        429
+      );
+    }
+    throw new AssistantServiceError(
+      "Le service de l'Assistant IA est momentanément indisponible. Réessaie dans un instant.",
+      502
+    );
   }
 
-  if (hits.length === 0) {
-    return "Je n'ai pas trouvé de réponse précise dans la FAQ ni dans l'agenda de l'école. Le mieux est d'écrire au Guichet ESTM : Accueil et orientation pour l'inscription et les documents, ou Communication pour les actualités et événements.";
+  // Direct promotion lookup mode (when GEMINI_API_KEY is not configured)
+  const solvedItems = strongSolvedHits.map((x) => ({
+    id: x.post.id,
+    title: x.post.title,
+    subject_name: x.subj?.name,
+    excerpt: truncateExcerpt(x.accepted?.body || x.post.body, 140),
+    url: `/?page=help&post=${x.post.id}`,
+  }));
+  const resourceItems = strongResourceHits.map((r) => ({
+    id: r.post.id,
+    title: r.post.title,
+    subject_name: r.subj?.name,
+    excerpt: truncateExcerpt(r.post.body, 140),
+    file_names: r.files,
+    has_url: Boolean(r.post.url && /^https?:\/\//i.test(r.post.url)),
+    url: '/?page=resources',
+  }));
+
+  const sources: NonNullable<AiChatMeta['sources']> = [
+    ...solvedItems.map((q) => ({
+      label: `Question résolue : « ${q.title} »`,
+      kind: 'question' as const,
+      ref_url: q.url,
+    })),
+    ...resourceItems.map((r) => ({
+      label: `Ressource : « ${r.title} »`,
+      kind: 'resource' as const,
+      ref_url: r.url,
+    })),
+  ];
+
+  const hasAny = solvedItems.length > 0 || resourceItems.length > 0;
+  if (!hasAny) {
+    return {
+      answer:
+        "Je ne sais pas répondre à cette question à partir des questions déjà résolues et des ressources de ta promotion. Pose-la dans **Entraide** en précisant la matière pour obtenir l’aide de ta promotion.",
+      meta: {
+        classified_subject: fallbackSubject
+          ? { id: fallbackSubject.id, name: fallbackSubject.name, semester: fallbackSubject.semester, hue: fallbackSubject.hue }
+          : null,
+        solved_questions: [],
+        resources: [],
+        sources: [],
+        is_unknown: true,
+        is_exercise_guidance: false,
+        mode: 'direct',
+      },
+    };
   }
-  const top = hits.slice(0, 2).map((h) => `**${h[0]}** : ${h[1]} *(Source : ${h[2]})*`).join('\n\n');
-  return user.role === 'admin' || user.role === 'staff'
-    ? top
-    : `${top}\n\nSi cela ne répond pas à ta question, tu peux écrire directement au Guichet ESTM.`;
+
+  const lines: string[] = [];
+  if (fallbackSubject) {
+    lines.push(`**Matière identifiée** : ${fallbackSubject.name}${fallbackSubject.semester ? ` (${fallbackSubject.semester})` : ''}.`);
+  }
+  if (resourceItems.length > 0) {
+    lines.push(
+      `Consulte en priorité la ressource **« ${resourceItems[0].title} »**${resourceItems[0].excerpt ? ` — ${resourceItems[0].excerpt}` : ''} *(Source : Ressource de la promotion)*.`
+    );
+  }
+  if (solvedItems.length > 0) {
+    lines.push(
+      `Une question proche a déjà été résolue : **« ${solvedItems[0].title} »** — ouvre-la ci-dessous pour suivre la démarche sans copier une solution toute faite *(Source : Entraide, question résolue)*.`
+    );
+  }
+
+  return {
+    answer: lines.join('\n\n'),
+    meta: {
+      classified_subject: fallbackSubject
+        ? { id: fallbackSubject.id, name: fallbackSubject.name, semester: fallbackSubject.semester, hue: fallbackSubject.hue }
+        : null,
+      solved_questions: solvedItems,
+      resources: resourceItems,
+      sources,
+      is_unknown: false,
+      is_exercise_guidance: true,
+      mode: 'direct',
+    },
+  };
 }

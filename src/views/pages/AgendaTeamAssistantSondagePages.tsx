@@ -1,18 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowRight,
   Bot,
   Calendar,
+  CheckCircle2,
   CheckSquare,
   ClipboardList,
   Download,
+  FolderOpen,
+  HelpCircle,
   Plus,
   Send,
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { apiFetch, frDateTime } from '../../models/apiClient';
+import { apiFetch, frDateTime, SUBJECT_HEX } from '../../models/apiClient';
 import { EmptyState, MarkdownBody } from '../components/UiPrimitives';
-import type { AgendaEvent, AppBootstrap, DeskType, TeamTask, User } from '../../models/types';
+import type { AgendaEvent, AiChatMessage, AppBootstrap, TeamTask, User } from '../../models/types';
 
 export function AgendaPage({
   bootstrap,
@@ -307,14 +311,14 @@ export function TeamPage({
 
 export function AssistantPage({
   bootstrap,
-  onHandoffGuichet,
+  onNavigateUrl,
   onToast,
 }: {
   bootstrap: AppBootstrap;
-  onHandoffGuichet: (prefill: { desk: DeskType; subject: string; body: string }) => void;
+  onNavigateUrl?: (url: string) => void;
   onToast: (msg: string, type?: 'ok' | 'err') => void;
 }) {
-  const [history, setHistory] = useState<Array<{ id: number; role: 'user' | 'assistant'; body: string }>>([]);
+  const [history, setHistory] = useState<AiChatMessage[]>([]);
   const [used, setUsed] = useState(0);
   const [limit, setLimit] = useState(15);
   const [question, setQuestion] = useState('');
@@ -322,7 +326,7 @@ export function AssistantPage({
 
   const load = async () => {
     try {
-      const res = await apiFetch<{ history: typeof history; used: number; limit: number }>('/api/assistant');
+      const res = await apiFetch<{ history: AiChatMessage[]; used: number; limit: number }>('/api/assistant');
       setHistory(res.history);
       setUsed(res.used);
       setLimit(res.limit);
@@ -337,7 +341,7 @@ export function AssistantPage({
 
   const ask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!question.trim()) return;
+    if (!question.trim() || asking) return;
     setAsking(true);
     try {
       await apiFetch('/api/assistant', { method: 'POST', body: { question } });
@@ -351,19 +355,22 @@ export function AssistantPage({
   };
 
   const lastUserQuestion = [...history].reverse().find((h) => h.role === 'user')?.body || '';
+  const openUrl = (url: string) => {
+    if (onNavigateUrl) onNavigateUrl(url);
+  };
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="flex items-center gap-2 font-display text-2xl font-extrabold">
-            <Bot className="h-6 w-6 text-[var(--blue)]" /> Assistant ESTM
+            <Bot className="h-6 w-6 text-[var(--blue)] shrink-0" /> Assistant ESTM
           </h1>
           <p className="text-sm text-[var(--ink-2)]">
-            Répond à tes questions sur la scolarité, la FAQ, l’agenda et les outils de la plateforme.
+            Classe ta question par matière, retrouve les questions déjà résolues et ressources de ta promotion, et te guide avec une piste sourcée sans donner la solution complète d’un exercice.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <span className="rounded-xl bg-[var(--paper-2)] px-3 py-1.5 font-mono text-xs font-bold tabular-nums">
             {used} / {limit} aujourd’hui
           </span>
@@ -388,45 +395,199 @@ export function AssistantPage({
         </div>
       </div>
 
-      <div className="estm-card flex h-[calc(100dvh-22.5rem-env(safe-area-inset-bottom))] min-h-[280px] lg:h-[min(58dvh,560px)] flex-col overflow-hidden">
-        <div className="flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
+      <div className="estm-card flex h-[calc(100dvh-22.5rem-env(safe-area-inset-bottom))] min-h-[320px] lg:h-[min(62dvh,620px)] flex-col overflow-hidden">
+        <div className="flex-1 space-y-4 overflow-y-auto p-3 sm:p-4">
           {history.length === 0 ? (
-            <EmptyState
-              icon={<Sparkles className="h-6 w-6" />}
-              title="Pose ta question à l’Assistant ESTM"
-              hint="Ex. « Comment obtenir une attestation de scolarité ? » ou « Quand a lieu la prochaine permanence ? »"
-            />
-          ) : (
-            history.map((m) => (
-              <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div
-                  className={`max-w-[88%] sm:max-w-[85%] min-w-0 rounded-2xl px-3.5 sm:px-4 py-3 text-sm break-words ${
-                    m.role === 'user' ? 'bg-[var(--blue)] text-white' : 'bg-[var(--paper-2)] text-[var(--ink)]'
-                  }`}
-                >
-                  {m.role === 'assistant' ? <MarkdownBody text={m.body} /> : <p className="whitespace-pre-wrap">{m.body}</p>}
+            <div className="space-y-4">
+              <EmptyState
+                icon={<Sparkles className="h-6 w-6" />}
+                title="Pose ta question de cours ou d’exercice"
+                hint="Je l’associe à sa matière, je cherche les questions résolues et ressources de ta promotion, et je te propose une piste sourcée sans te mâcher la solution."
+              />
+              {bootstrap.subjects.length > 0 && !bootstrap.lean_view && (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {[
+                    `Par où commencer pour réviser ${bootstrap.subjects[0].name} ?`,
+                    'As-tu une ressource ou question résolue pour mon TP ?',
+                    'Quelle méthode utiliser pour démarrer mon exercice ?',
+                  ].map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => setQuestion(prompt)}
+                      className="rounded-xl border border-[var(--line)] bg-[var(--paper-2)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-2)] hover:border-[var(--blue)] hover:text-[var(--blue)] cursor-pointer transition-colors"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
                 </div>
-              </div>
-            ))
+              )}
+            </div>
+          ) : (
+            history.map((m) => {
+              const meta = m.meta;
+              const subj = meta?.classified_subject;
+              const subjColor = subj ? SUBJECT_HEX[subj.hue % SUBJECT_HEX.length] || SUBJECT_HEX[0] : '';
+              const solvedList = meta?.solved_questions || [];
+              const resList = meta?.resources || [];
+              const sourcesList = meta?.sources || [];
+
+              return (
+                <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <div
+                    className={`max-w-[92%] sm:max-w-[85%] min-w-0 rounded-2xl px-3.5 sm:px-4 py-3 text-sm break-words ${
+                      m.role === 'user'
+                        ? 'bg-[var(--blue)] text-white'
+                        : 'bg-[var(--paper-2)] text-[var(--ink)] space-y-3'
+                    }`}
+                  >
+                    {m.role === 'user' ? (
+                      <p className="whitespace-pre-wrap">{m.body}</p>
+                    ) : (
+                      <>
+                        {/* Classification header */}
+                        {(subj || meta?.is_exercise_guidance || meta?.is_unknown) && (
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-[var(--line)] pb-2 text-xs">
+                            {subj && (
+                              <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: subjColor }}>
+                                <span
+                                  className="h-2 w-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: subjColor }}
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  Matière : {subj.name}
+                                  {subj.semester ? ` (${subj.semester})` : ''}
+                                </span>
+                              </span>
+                            )}
+                            {meta?.is_exercise_guidance && (
+                              <span className="text-[11px] font-semibold text-[var(--ink-3)]">
+                                · Piste guidée (sans solution complète)
+                              </span>
+                            )}
+                            {meta?.is_unknown && (
+                              <span className="text-[11px] font-semibold text-[var(--s7)]">
+                                · Source insuffisante
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        <MarkdownBody text={m.body} />
+
+                        {/* Solved questions proposed */}
+                        {solvedList.length > 0 && (
+                          <div className="space-y-1.5 border-t border-[var(--line)] pt-2.5">
+                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--ok)]">
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                              Questions déjà résolues de la promotion
+                            </div>
+                            <div className="space-y-1">
+                              {solvedList.map((q) => (
+                                <button
+                                  key={q.id}
+                                  type="button"
+                                  onClick={() => openUrl(q.url)}
+                                  className="flex w-full items-start justify-between gap-2 rounded-xl bg-[var(--paper)] px-3 py-2 text-left hover:text-[var(--blue)] transition-colors cursor-pointer"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-[var(--ink)] truncate">{q.title}</div>
+                                    {q.excerpt && (
+                                      <p className="mt-0.5 text-[11px] text-[var(--ink-3)] line-clamp-1">{q.excerpt}</p>
+                                    )}
+                                  </div>
+                                  <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Resources proposed */}
+                        {resList.length > 0 && (
+                          <div className="space-y-1.5 border-t border-[var(--line)] pt-2.5">
+                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--blue)]">
+                              <FolderOpen className="h-3.5 w-3.5 shrink-0" />
+                              Ressources de la promotion
+                            </div>
+                            <div className="space-y-1">
+                              {resList.map((r) => (
+                                <button
+                                  key={r.id}
+                                  type="button"
+                                  onClick={() => openUrl(r.url)}
+                                  className="flex w-full items-start justify-between gap-2 rounded-xl bg-[var(--paper)] px-3 py-2 text-left hover:text-[var(--blue)] transition-colors cursor-pointer"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-[var(--ink)] truncate">{r.title}</div>
+                                    {(r.file_names.length > 0 || r.excerpt) && (
+                                      <p className="mt-0.5 text-[11px] text-[var(--ink-3)] line-clamp-1">
+                                        {r.file_names.length > 0 ? r.file_names.join(', ') : r.excerpt}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Explicit sources cited */}
+                        {sourcesList.length > 0 && (
+                          <div className="border-t border-[var(--line)] pt-2 text-[11px] text-[var(--ink-3)] space-y-1">
+                            <span className="font-semibold">Sources citées : </span>
+                            {sourcesList.map((src, i) => (
+                              <React.Fragment key={`${src.label}-${i}`}>
+                                {i > 0 && <span aria-hidden="true"> · </span>}
+                                {src.ref_url && onNavigateUrl ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openUrl(src.ref_url!)}
+                                    className="underline decoration-[var(--line-2)] underline-offset-2 hover:text-[var(--blue)] cursor-pointer text-left"
+                                  >
+                                    {src.label}
+                                  </button>
+                                ) : (
+                                  <span>{src.label}</span>
+                                )}
+                              </React.Fragment>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* When unknown, direct shortcut to Entraide */}
+                        {meta?.is_unknown && !bootstrap.lean_view && onNavigateUrl && (
+                          <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => openUrl('/?page=help')}
+                              className="inline-flex items-center gap-1 font-bold text-[var(--blue)] hover:underline cursor-pointer"
+                            >
+                              <HelpCircle className="h-3.5 w-3.5" /> Poser la question dans Entraide
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
 
         <div className="shrink-0 border-t border-[var(--line)] p-2.5 sm:p-3 space-y-2">
-          {lastUserQuestion && bootstrap.user?.role !== 'admin' && bootstrap.user?.role !== 'staff' && (
+          {lastUserQuestion && onNavigateUrl && !bootstrap.lean_view && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--paper-2)] px-3 py-2 text-xs">
-              <span className="text-[var(--ink-2)]">Besoin d’un responsable humain ?</span>
+              <span className="text-[var(--ink-2)]">Besoin de l’aide de ta promotion ?</span>
               <button
                 type="button"
-                onClick={() =>
-                  onHandoffGuichet({
-                    desk: 'accueil',
-                    subject: lastUserQuestion.slice(0, 80),
-                    body: lastUserQuestion,
-                  })
-                }
+                onClick={() => openUrl('/?page=help')}
                 className="font-bold text-[var(--blue)] hover:underline cursor-pointer"
               >
-                Transférer au Guichet ESTM →
+                Poser la question dans Entraide →
               </button>
             </div>
           )}
@@ -436,9 +597,9 @@ export function AssistantPage({
               className="estm-input min-w-0 flex-1"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Pose une question..."
+              placeholder="Pose une question sur un cours ou un exercice de ta promotion..."
             />
-            <button type="submit" disabled={asking} className="estm-btn-primary shrink-0 px-4 py-2 text-sm cursor-pointer">
+            <button type="submit" disabled={asking} className="estm-btn-primary shrink-0 px-4 py-2 text-sm cursor-pointer disabled:opacity-60">
               <Send className="h-4 w-4" />
             </button>
           </form>

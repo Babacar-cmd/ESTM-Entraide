@@ -2132,7 +2132,7 @@ export function AdminPage({
           <div className="border-t border-[var(--line)] pt-3 space-y-3">
             <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
               <input type="checkbox" checked={aiOn} onChange={(e) => setAiOn(e.target.checked)} className="h-4 w-4 accent-[var(--blue)]" />
-              Activer l’Assistant ESTM (Gemini + FAQ hors-ligne)
+              Activer l’Assistant IA (matières, questions résolues &amp; ressources)
             </label>
             <div>
               <label className="mb-1 block text-xs font-bold">Limite quotidienne par utilisateur</label>

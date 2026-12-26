@@ -39,6 +39,39 @@ export interface ClassRosterEntry {
   kairos_id: string;
 }
 
+export interface AiChatMeta {
+  classified_subject?: {
+    id: number;
+    name: string;
+    semester?: string;
+    hue: number;
+  } | null;
+  solved_questions?: Array<{
+    id: number;
+    title: string;
+    subject_name?: string;
+    excerpt: string;
+    url: string;
+  }>;
+  resources?: Array<{
+    id: number;
+    title: string;
+    subject_name?: string;
+    excerpt: string;
+    file_names: string[];
+    has_url: boolean;
+    url: string;
+  }>;
+  sources?: Array<{
+    label: string;
+    kind: 'question' | 'resource';
+    ref_url?: string;
+  }>;
+  is_unknown?: boolean;
+  is_exercise_guidance?: boolean;
+  mode?: 'ai' | 'direct';
+}
+
 export interface DbPushSubscription {
   id: string;
   user_id: number;
@@ -225,7 +258,14 @@ export interface DbState {
   }>;
   security_log: Array<{ id: number; ts: number; ip: string; kind: string; detail: string; user_id: number }>;
   audit_log: Array<{ id: number; actor_id: number; actor_name: string; promo: string; action: string; detail: string; created_at: number }>;
-  ai_chat: Array<{ id: number; user_id: number; role: 'user' | 'assistant'; body: string; created_at: number }>;
+  ai_chat: Array<{
+    id: number;
+    user_id: number;
+    role: 'user' | 'assistant';
+    body: string;
+    created_at: number;
+    meta?: AiChatMeta;
+  }>;
   ai_usage: Array<{ user_id: number; day: string; n: number }>;
   year_archives: Array<{ id: number; year: string; next_year: string; closed_at: number; admin_id: number; n_pass: number; n_rep: number; n_grad: number }>;
   year_students: Array<{
